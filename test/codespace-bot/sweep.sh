@@ -115,7 +115,7 @@ import json, sys, urllib.request
 project, version = sys.argv[1], sys.argv[2]
 req = urllib.request.Request(f"https://fill.papermc.io/v3/projects/{project}/versions/{version}/builds", headers={"User-Agent": "GeoRestrict-sweep"})
 builds = json.load(urllib.request.urlopen(req, timeout=30))
-downloads = builds[-1]["downloads"]
+downloads = builds[0]["downloads"]
 key = "server:default" if "server:default" in downloads else list(downloads.keys())[0]
 print(downloads[key]["url"])
 PYEOF
@@ -145,6 +145,7 @@ write_props() {
   local dir="$1"
   cat > "$dir/server.properties" <<EOF
 online-mode=false
+white-list=false
 server-port=$PORT
 level-name=world
 gamemode=survival
@@ -288,7 +289,11 @@ boot_and_bot() {
     if [ -f "$VIABACKWARDS_JAR" ]; then cp "$VIABACKWARDS_JAR" "$dir/plugins/"; fi
   fi
   write_props "$dir"
-  start_server "$dir" "$java" -Xmx1G -jar "$jar" nogui
+  local extra_arg=""
+  case "$version" in
+    26.1.1|26.1.2|26.2|26.3) extra_arg="--safeMode" ;;
+  esac
+  start_server "$dir" "$java" -Xmx1G -jar "$jar" nogui $extra_arg
   if ! wait_log "$dir" "Done (" 360; then
     record FAIL "${software}-${version}-boot"
     tail -15 "$dir/server.log" || true
@@ -330,6 +335,12 @@ phase_paper() {
     fi
     boot_and_bot paper "$version" "$(java_for "$version")" "$jar" "$REPO/target/georestrict-2.2.0.jar" "$via"
   done
+}
+
+phase_paper_retry() {
+  VERSIONS=(26.1.1 26.1.2 26.2 26.3 1.21.6)
+  phase_paper
+  phase_kicks
 }
 
 phase_folia() {
@@ -576,6 +587,7 @@ phase_kicks() {
 
 case "$PHASE" in
   paper) phase_paper; phase_kicks ;;
+  paper-retry) phase_paper_retry ;;
   folia) phase_folia ;;
   purpur) phase_purpur ;;
   fabric) phase_fabric ;;
