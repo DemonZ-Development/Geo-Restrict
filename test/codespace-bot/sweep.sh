@@ -147,15 +147,9 @@ write_props() {
 online-mode=false
 white-list=false
 server-port=$PORT
-level-name=world
-gamemode=survival
-difficulty=peaceful
-spawn-protection=0
 view-distance=4
 simulation-distance=4
-max-players=5
 sync-chunk-writes=false
-motd=GeoRestrict sweep test
 EOF
   echo "eula=true" > "$dir/eula.txt"
 }
@@ -289,11 +283,8 @@ boot_and_bot() {
     if [ -f "$VIABACKWARDS_JAR" ]; then cp "$VIABACKWARDS_JAR" "$dir/plugins/"; fi
   fi
   write_props "$dir"
-  local extra_arg=""
-  case "$version" in
-    26.1.1|26.1.2|26.2|26.3) extra_arg="--safeMode" ;;
-  esac
-  start_server "$dir" "$java" -Xmx1G -jar "$jar" nogui $extra_arg
+  rm -rf "$dir/world" "$dir"/level.dat* 2>/dev/null || true
+  start_server "$dir" "$java" -Xmx1G -jar "$jar" nogui
   if ! wait_log "$dir" "Done (" 360; then
     record FAIL "${software}-${version}-boot"
     tail -15 "$dir/server.log" || true
