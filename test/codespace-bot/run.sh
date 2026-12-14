@@ -13,6 +13,23 @@ CONSOLE_FD_OPEN=""
 
 mkdir -p "$WORK" "$BOTDIR"
 : > "$RESULTS"
+pkill -TERM -f 'gr-test/paper-' 2>/dev/null || true
+pkill -TERM -f 'gr-test/folia-server' 2>/dev/null || true
+pkill -TERM -f 'gr-test/fabric-server' 2>/dev/null || true
+pkill -TERM -f 'gr-test/velocity.jar' 2>/dev/null || true
+pkill -TERM -f 'gr-test/bungeecord.jar' 2>/dev/null || true
+pkill -TERM -f 'gr-test/pumpkin-server' 2>/dev/null || true
+pkill -TERM -f 'gr-test/forge/libraries' 2>/dev/null || true
+pkill -TERM -f 'gr-test/neoforge/libraries' 2>/dev/null || true
+sleep 3
+pkill -KILL -f 'gr-test/paper-' 2>/dev/null || true
+pkill -KILL -f 'gr-test/folia-server' 2>/dev/null || true
+pkill -KILL -f 'gr-test/fabric-server' 2>/dev/null || true
+pkill -KILL -f 'gr-test/velocity.jar' 2>/dev/null || true
+pkill -KILL -f 'gr-test/bungeecord.jar' 2>/dev/null || true
+pkill -KILL -f 'gr-test/pumpkin-server' 2>/dev/null || true
+pkill -KILL -f 'gr-test/forge/libraries' 2>/dev/null || true
+pkill -KILL -f 'gr-test/neoforge/libraries' 2>/dev/null || true
 
 log() {
   echo "[$(date +%H:%M:%S)] $*"
@@ -181,6 +198,23 @@ stop_server() {
   done
   kill "$SERVER_PID" 2>/dev/null || true
   wait "$SERVER_PID" 2>/dev/null || true
+  pkill -TERM -f 'gr-test/paper-' 2>/dev/null || true
+  pkill -TERM -f 'gr-test/folia-server' 2>/dev/null || true
+  pkill -TERM -f 'gr-test/fabric-server' 2>/dev/null || true
+  pkill -TERM -f 'gr-test/velocity.jar' 2>/dev/null || true
+  pkill -TERM -f 'gr-test/bungeecord.jar' 2>/dev/null || true
+  pkill -TERM -f 'gr-test/pumpkin-server' 2>/dev/null || true
+  pkill -TERM -f 'gr-test/forge/libraries' 2>/dev/null || true
+  pkill -TERM -f 'gr-test/neoforge/libraries' 2>/dev/null || true
+  sleep 2
+  pkill -KILL -f 'gr-test/paper-' 2>/dev/null || true
+  pkill -KILL -f 'gr-test/folia-server' 2>/dev/null || true
+  pkill -KILL -f 'gr-test/fabric-server' 2>/dev/null || true
+  pkill -KILL -f 'gr-test/velocity.jar' 2>/dev/null || true
+  pkill -KILL -f 'gr-test/bungeecord.jar' 2>/dev/null || true
+  pkill -KILL -f 'gr-test/pumpkin-server' 2>/dev/null || true
+  pkill -KILL -f 'gr-test/forge/libraries' 2>/dev/null || true
+  pkill -KILL -f 'gr-test/neoforge/libraries' 2>/dev/null || true
   if [ -n "$CONSOLE_FD_OPEN" ]; then
     exec 3>&- 2>/dev/null || true
     CONSOLE_FD_OPEN=""
@@ -236,8 +270,10 @@ paper_scenario() {
     return
   fi
   record PASS "$name-boot"
-  console_cmd "op $bot_user"
-  sleep 2
+  if [ "$expect" = "spawn" ]; then
+    console_cmd "op $bot_user"
+    sleep 2
+  fi
   local bot_args=(--host 127.0.0.1 --port "$port" --username "$bot_user" --expect "$expect" --timeout 90000)
   if [ -n "$expect_text" ]; then
     bot_args+=(--expect-text "$expect_text")
@@ -452,7 +488,7 @@ if fetch "$PUMPKIN_URL" "$WORK/pumpkin-server" && [ -f "$WASM_SRC" ]; then
   cp "$WASM_SRC" "$PUMPKIN_DIR/plugins/georestrict_pumpkin.wasm"
   (cd "$PUMPKIN_DIR" && timeout 30 "$WORK/pumpkin-server" > first-boot.log 2>&1) || true
   grep -rl "online_mode" "$PUMPKIN_DIR" --include="*.toml" 2>/dev/null | head -5 | xargs -r sed -i 's/online_mode = true/online_mode = false/g'
-  (cd "$PUMPKIN_DIR" && "$WORK/pumpkin-server" > server.log 2>&1 < /dev/null) &
+  (cd "$PUMPKIN_DIR" && exec "$WORK/pumpkin-server" > server.log 2>&1 < /dev/null) &
   SERVER_PID=$!
   BOOT_OK=""
   for _ in $(seq 1 60); do
