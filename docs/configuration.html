@@ -59,7 +59,7 @@
             </div>
 
             <h2 class="fade-in">The full file</h2>
-            <p class="fade-in">This is what the upcoming v2.1.0 patch writes on first run (schema v6).</p>
+            <p class="fade-in">This is what the current release writes on first run (schema v7).</p>
             <div class="code-block-wrapper fade-in">
                 <span class="code-label">plugins/GeoRestrict/config.yml</span>
 <pre><code><span class="syn-cmt"># Full help: https://georestrict-docs.pages.dev/configuration</span>
@@ -68,7 +68,7 @@
 <span class="syn-cmt"># and understand the lookup path. A wrong value can block joins.</span>
 
 <span class="syn-cmt"># Schema version. Bumped by us when the file layout changes.</span>
-<span class="syn-key">configVersion:</span> <span class="syn-num">6</span>
+<span class="syn-key">configVersion:</span> <span class="syn-num">7</span>
 
 <span class="syn-cmt"># ---- Lookup gateway (most servers should leave this unchanged) ----</span>
 <span class="syn-key">gatewayUrl:</span> <span class="syn-str">"https://geoprotect.demonzdevelopment-e64.workers.dev/"</span>
@@ -156,11 +156,13 @@
                         <tr><th>Key</th><th>Type</th><th>Default</th><th>Notes</th></tr>
                     </thead>
                     <tbody>
-                        <tr><td><code>configVersion</code></td><td>int</td><td><code>6</code></td><td>Schema version. Bumped when file layout changes. Don't edit.</td></tr>
+                        <tr><td><code>configVersion</code></td><td>int</td><td><code>7</code></td><td>Schema version. Bumped when file layout changes. Don't edit.</td></tr>
                         <tr><td><code>gatewayUrl</code></td><td>URL</td><td>public Worker</td><td>Where lookups go. Leave this unchanged unless you operate another compatible Worker.</td></tr>
                         <tr><td><code>gatewayToken</code></td><td>string</td><td><code>""</code></td><td>Bearer token for a private Worker. Keep it empty for the public Worker and never publish a real token.</td></tr>
                         <tr><td><code>blockOnLookupFailure</code></td><td>bool</td><td><code>true</code></td><td>When every lookup path fails, block. <em>Recommended</em>. Flip to <code>false</code> if you prefer fail-open.</td></tr>
                         <tr><td><code>blockLocalConnections</code></td><td>bool</td><td><code>false</code></td><td>Reject loopback/LAN player IPs before geolocation. Enable at the public-facing proxy or on a backend receiving real forwarded player IPs.</td></tr>
+                        <tr><td><code>blockOwnHostConnections</code></td><td>bool</td><td><code>false</code></td><td>Reject connections from this server's own host (auto-detected interface IPs plus <code>ownHostIps</code>), e.g. bots running on your own machine.</td></tr>
+                        <tr><td><code>ownHostIps</code></td><td>list</td><td><code>[]</code></td><td>Extra own-host IPs or CIDR ranges (e.g. your own machine's public IP, <code>198.51.100.0/24</code>) matched when <code>blockOwnHostConnections</code> is on.</td></tr>
                         <tr><td><code>lookupThreads</code></td><td>int 1–32</td><td><code>4</code></td><td>Background lookup threads. Changing this setting requires a restart.</td></tr>
                         <tr><td><code>maxCacheEntries</code></td><td>int</td><td><code>100000</code></td><td>Hard cap. Oldest entries are evicted past this. <code>0</code> = no cap.</td></tr>
                         <tr><td><code>countryMode</code></td><td>enum</td><td><code>BLOCKLIST</code></td><td>ALLOWLIST / BLOCKLIST / DISABLED.</td></tr>
@@ -169,13 +171,15 @@
                         <tr><td><code>asns</code></td><td>list</td><td><code>[]</code></td><td>AS numbers, e.g. <code>AS16276</code>. With or without prefix is fine.</td></tr>
                         <tr><td><code>vpnCheckEnabled</code></td><td>bool</td><td><code>true</code></td><td>Enable ISP keyword + boolean flag checks.</td></tr>
                         <tr><td><code>vpnKeywords</code></td><td>list</td><td>~80 strings</td><td>Matched case-insensitive against the ISP/AS name. Be careful — overly broad terms cause false positives on legit ISPs.</td></tr>
-                        <tr><td><code>kickMessageCountry</code></td><td>string</td><td>—</td><td>Shown to players blocked by country.</td></tr>
+                        <tr><td><code>kickMessageCountry</code></td><td>string</td><td>—</td><td>Shown to players blocked by country. All kick messages support <code>%player%</code>, <code>%ip%</code>, <code>%country%</code>, <code>%countryName%</code>, <code>%asn%</code>, <code>%isp%</code>.</td></tr>
                         <tr><td><code>kickMessageAsn</code></td><td>string</td><td>—</td><td>Shown to players blocked by ASN.</td></tr>
                         <tr><td><code>kickMessageVpn</code></td><td>string</td><td>—</td><td>Shown to players blocked by VPN/hosting detection.</td></tr>
                         <tr><td><code>kickMessageLookupFailure</code></td><td>string</td><td>—</td><td>Shown when <code>blockOnLookupFailure: true</code> and lookup failed.</td></tr>
                         <tr><td><code>kickMessageLocalConnection</code></td><td>string</td><td>—</td><td>Shown when the explicit local-blocking flag rejects a player. A <code>LOCAL</code> country block uses <code>kickMessageCountry</code>.</td></tr>
+                        <tr><td><code>kickMessageOwnHostConnection</code></td><td>string</td><td>—</td><td>Shown when a connection from this server's own host is rejected.</td></tr>
                         <tr><td><code>cacheTtlDays</code></td><td>int 1–365</td><td><code>30</code></td><td>How long a cached lookup is trusted.</td></tr>
-                        <tr><td><code>updateCheck</code></td><td>bool</td><td><code>true</code></td><td>Hits Modrinth every 6h, logs when a new version is out.</td></tr>
+                        <tr><td><code>updateCheck</code></td><td>bool</td><td><code>true</code></td><td>Checks for updates every 6h in the background, logs when a new version is out.</td></tr>
+                        <tr><td><code>updateSource</code></td><td>enum</td><td><code>auto</code></td><td>Where update checks look: <code>auto</code> (DemonZ + Modrinth, newest wins), <code>demonz</code>, or <code>modrinth</code>.</td></tr>
                         <tr><td><code>connectionTimeoutMs</code></td><td>int</td><td><code>3000</code></td><td>HTTP timeout for the plugin's Worker request.</td></tr>
                         <tr><td><code>floodgate.enabled</code></td><td>bool</td><td><code>true</code></td><td>Auto-detect Floodgate Bedrock players if Floodgate is installed.</td></tr>
                         <tr><td><code>floodgate.bypassGeorestrict</code></td><td>bool</td><td><code>false</code></td><td>Bypass country, ASN, VPN and local-connection rules for Floodgate Bedrock players.</td></tr>
@@ -188,6 +192,13 @@
                         <tr><td><code>discord.colorAllowed</code></td><td>int</td><td><code>65280</code></td><td>Decimal RGB. Green by default.</td></tr>
                         <tr><td><code>discord.colorDenied</code></td><td>int</td><td><code>16711680</code></td><td>Decimal RGB. Red by default.</td></tr>
                         <tr><td><code>discord.fields</code></td><td>list</td><td>7 default</td><td>Embed fields. Placeholders: <code>%player%</code>, <code>%status%</code>, <code>%ip%</code>, <code>%country%</code>, <code>%asn%</code>, <code>%isp%</code>, <code>%xuid%</code>, <code>%device_os%</code>, <code>%reason%</code>.</td></tr>
+                        <tr><td><code>logging.recentDecisions</code></td><td>int 0–1000</td><td><code>100</code></td><td>How many recent allow/block decisions <code>/georestrict recent</code> keeps in memory. <code>0</code> disables. Never written to disk.</td></tr>
+                        <tr><td><code>events.enabled</code></td><td>bool</td><td><code>true</code></td><td>Master switch for seasonal events (console countdowns/wishes and join wishes).</td></tr>
+                        <tr><td><code>events.consoleCountdown</code></td><td>bool</td><td><code>true</code></td><td>Print "Christmas in X days"-style countdowns in the console at startup.</td></tr>
+                        <tr><td><code>events.consoleWish</code></td><td>bool</td><td><code>true</code></td><td>Print a highlighted Demonz Development wish in the console on the event day.</td></tr>
+                        <tr><td><code>events.joinWish</code></td><td>bool</td><td><code>true</code></td><td>Privately wish admins in chat every time they join on an event day.</td></tr>
+                        <tr><td><code>events.wishAdminsOnly</code></td><td>bool</td><td><code>true</code></td><td><code>true</code> = only <code>georestrict.admin</code> holders get join wishes; <code>false</code> = every player.</td></tr>
+                        <tr><td><code>events.countdownDays</code></td><td>int 0–366</td><td><code>30</code></td><td>Days before an event the console countdown starts (30 = one month).</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -238,6 +249,9 @@
             <p class="fade-in">In v2.1.0, set <code>blockLocalConnections: true</code>, or add <code>LOCAL</code> to a country <code>BLOCKLIST</code>. Reload, then run <code>/georestrict check 127.0.0.1</code>: it should report <code>Allowed: No</code> and <code>Country: LOCAL</code>. Addresses are detected automatically; no fixed player IP list is required.</p>
             <p class="fade-in">The rule covers loopback, LAN, link-local, IPv6 unique-local and unspecified addresses, including mapped IPv4 and scoped IPv6. Other reserved ranges retain their previous behavior. Local rejection uses no geolocation request or geo-cache entry; public players keep their normal rules. Bukkit operators, permission bypasses and Floodgate full bypasses still apply to joins.</p>
             <p class="fade-in">On a proxy network, enable blocking on the public-facing BungeeCord/Velocity instance, or configure trusted player IP forwarding before enabling it on the backend. Keep both local-denial options off on a backend that only sees a local proxy/Geyser IP, since it cannot distinguish remote players from local ones. Existing <code>LOCAL</code> blocklist entries start taking effect after upgrading.</p>
+
+            <h2 class="fade-in">Seasonal events</h2>
+            <p class="fade-in">GeoRestrict ships a built-in calendar — New Year's Day (1 Jan), Valentine's Day (14 Feb), Easter Sunday, St. Patrick's Day (17 Mar), Halloween (31 Oct) and Christmas Day (25 Dec), with more added over time. Once per server start (never on reload) the console shows a countdown starting <code>events.countdownDays</code> before each event — for example "Christmas Day is in 13 days!" — and on the day itself a highlighted wish from Demonz Development. Admins (<code>georestrict.admin</code>) also get a private chat wish every time they join on the event day. Every startup ends with a support line linking to our Discord. Turn any part off with the <code>events.*</code> keys above, or everything with <code>events.enabled: false</code>.</p>
 
             <h2 class="fade-in">Migrating old configs</h2>
             <p class="fade-in">If your <code>configVersion</code> is older than the bundled one, the plugin merges the bundled defaults into your file on next load. Your values win. New keys are added in-place rather than appended at the bottom of the file. The result is re-written and <code>configVersion</code> is bumped. A log line tells you it happened.</p>

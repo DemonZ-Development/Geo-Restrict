@@ -18,10 +18,12 @@ import zip.linuxaddict.georestrict.GeoCache;
 import zip.linuxaddict.georestrict.GeoConfig;
 import zip.linuxaddict.georestrict.GeoRestrictService;
 import zip.linuxaddict.georestrict.PluginInfo;
+import zip.linuxaddict.georestrict.StartupMessages;
 import zip.linuxaddict.georestrict.UpdateChecker;
 import zip.linuxaddict.georestrict.api.GeoRestrictAPI;
 
 import java.io.File;
+import java.time.LocalDate;
 import java.util.concurrent.TimeUnit;
 
 public class GeoRestrictBungeePlugin extends Plugin implements Listener {
@@ -58,6 +60,7 @@ public class GeoRestrictBungeePlugin extends Plugin implements Listener {
         log.info("GeoRestrict enabled.");
         log.info(PluginInfo.COMMUNITY_MESSAGE);
         log.info(PluginInfo.FEEDBACK_MESSAGE);
+        StartupMessages.build(config, getDataFolder(), LocalDate.now()).forEach(log::info);
     }
 
     @SuppressWarnings("PMD.UnusedPrivateMethod")
@@ -97,8 +100,12 @@ public class GeoRestrictBungeePlugin extends Plugin implements Listener {
                 if (now > lastModified) {
                     lastModified = now;
                     log.info("Config changed, reloading...");
-                    GeoConfig fresh = ConfigLoader.load(configFile);
-                    applyConfig(fresh, () -> log.info("Config reloaded."));
+                    ConfigLoader.LoadResult loaded = ConfigLoader.tryLoad(configFile);
+                    if (!loaded.parseOk) {
+                        log.error("Config reload refused ({}); keeping current settings. Fix config.yml.", loaded.error);
+                        return;
+                    }
+                    applyConfig(loaded.config, () -> log.info("Config reloaded."));
                 }
             }
         }, 5, 5, TimeUnit.SECONDS);
@@ -106,7 +113,8 @@ public class GeoRestrictBungeePlugin extends Plugin implements Listener {
 
     private void startUpdateChecker() {
         if (!config.updateCheck) return;
-        updateChecker = new UpdateChecker(PluginInfo.VERSION, PluginInfo.MODRINTH_PROJECT);
+        updateChecker = new UpdateChecker(PluginInfo.VERSION, PluginInfo.MODRINTH_PROJECT,
+            "bungeecord", null, config.updateSource);
         getProxy().getScheduler().schedule(this, () ->
             updateChecker.checkForUpdate().thenAccept(latest -> {
                 if (latest != null) log.info("Update available: {}", latest);
@@ -166,10 +174,17 @@ public class GeoRestrictBungeePlugin extends Plugin implements Listener {
 
     @EventHandler
     public void onPostLogin(PostLoginEvent event) {
+        ProxiedPlayer player = event.getPlayer();
         if (updateChecker != null && updateChecker.isUpdateAvailable()
-            && event.getPlayer().hasPermission("georestrict.admin")) {
-            event.getPlayer().sendMessage(TextComponent.fromLegacyText(CommandHandler.legacy(
+            && player.hasPermission("georestrict.admin")) {
+            player.sendMessage(TextComponent.fromLegacyText(CommandHandler.legacy(
                 "&7[&bGeoRestrict&7] Update available: &b" + updateChecker.getLatestVersion())));
+        }
+        boolean adminsOnly = config.events == null || config.events.wishAdminsOnly;
+        if (!adminsOnly || player.hasPermission("georestrict.admin")) {
+            StartupMessages.chatWish(config, LocalDate.now(), player.getName())
+                .ifPresent(wish -> player.sendMessage(
+                    TextComponent.fromLegacyText(CommandHandler.legacy(wish))));
         }
     }
 

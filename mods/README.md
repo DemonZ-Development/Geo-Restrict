@@ -5,7 +5,7 @@ HTTP gateway, disk cache and public `GeoRestrictAPI` as the plugin. Clients do
 not need GeoRestrict. Integrated single-player servers are excluded.
 
 These are unreleased artifacts in this checkout. The requested compatibility
-range is Minecraft **1.20 through 26.3**, covering 24 stable game releases.
+range is Minecraft **1.20 through 26.4**, covering 25 stable game releases.
 Loader releases do not exist for every combination. Consult the exact live
 matrix in [`version-results-2026-10-10.json`](../test/live/version-results-2026-10-10.json), including loader
 build numbers, beta releases, upstream gaps and individual checks.
@@ -59,9 +59,14 @@ do not trust client-supplied hostname forwarding data.
 
 ## Administration and API
 
-Use `/georestrict` or `/gr`, with the same `check`, `cachestats`, `purgecache` and
+Use `/georestrict` or `/gr`, with the same `check`, `stats`, `recent`, `validate`,
+`testdiscord`, `setup`, `help`, `cachestats`, `purgecache` and
 `reload` subcommands. Commands require native Minecraft permission level two
 (or its newer permission-set equivalent). Replies return to the server thread.
+Startup uses the same seasonal-event console countdowns/wishes, the one-time
+after-update changelog notice and closing Discord support line as the plugin
+builds; the private in-game join wish currently applies to the Bukkit,
+BungeeCord and Velocity builds.
 Native commands show plain text. Configuration changes are also watched and
 reloaded automatically; commands are restored after datapack reloads.
 

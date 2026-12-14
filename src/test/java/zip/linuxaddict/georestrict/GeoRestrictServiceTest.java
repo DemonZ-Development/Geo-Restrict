@@ -165,4 +165,91 @@ class GeoRestrictServiceTest {
         GeoRestrictService.CheckResult r = service.checkIp("8.8.8.8", "tester", false).join();
         assertFalse(r.allowed);
     }
+
+    private GeoResponse seedCache(String ip, String country, String asn, String asName) {
+        GeoResponse response = new GeoResponse();
+        response.ip = ip;
+        response.countryCode = country;
+        response.countryName = country;
+        response.asn = asn;
+        response.asName = asName;
+        cache.put(ip, response, 1000);
+        return response;
+    }
+
+    @Test
+    void decisionReasonsIdentifyTheFiringRule() {
+        config.kickMessageCountry = "%player% from %country% (%isp%) is not allowed";
+        seedCache("8.8.8.8", "CN", "AS4134", "Example Telecom");
+        GeoRestrictService.CheckResult country = service.checkIp("8.8.8.8", "tester").join();
+        assertFalse(country.allowed);
+        assertEquals(DecisionReason.COUNTRY_BLOCKED, country.reasonCode);
+        assertTrue(country.fromCache);
+        assertEquals("tester from CN (Example Telecom) is not allowed", country.reason);
+
+        seedCache("1.1.1.1", "US", "AS13335", "Proton VPN");
+        GeoRestrictService.CheckResult vpn = service.checkIp("1.1.1.1", "tester").join();
+        assertEquals(DecisionReason.VPN_FLAGGED, vpn.reasonCode);
+        assertTrue(vpn.detail.contains("\"vpn\""), vpn.detail);
+        assertTrue(vpn.detail.contains("Proton VPN"), vpn.detail);
+
+        assertEquals(DecisionReason.BYPASS, service.checkIp("9.9.9.9", "tester", true).join().reasonCode);
+        assertEquals(DecisionReason.LOOKUP_FAILED,
+            service.checkIp("8.8.4.4", "tester", false).join().reasonCode);
+    }
+
+    @Test
+    void statsAndRecentDecisionsReflectChecks() {
+        seedCache("8.8.8.8", "CN", "AS4134", "Example Telecom");
+        service.checkIp("8.8.8.8", "tester").join();
+        service.checkIp("127.0.0.1", "tester").join();
+
+        GeoStats stats = service.getStats();
+        assertEquals(2, stats.checks);
+        assertEquals(1, stats.allowed);
+        assertEquals(1, stats.blockedBy(DecisionReason.COUNTRY_BLOCKED));
+        assertEquals(1, stats.cacheHits);
+
+        java.util.List<DecisionLog.RecentDecision> recent = service.getDecisionLog().recent(10);
+        assertEquals(2, recent.size());
+        assertEquals(DecisionReason.ALLOWED, recent.get(0).reason);
+        assertEquals("127.0.x.x", recent.get(0).ip);
+
+        service.resetStats();
+        assertEquals(0, service.getStats().checks);
+        assertEquals(0, service.getStats().cacheHits);
+    }
+
+    @Test
+    void ownHostBlockingRejectsConfiguredIpsAndCidrs() {
+        config.blockOwnHostConnections = true;
+        config.kickMessageOwnHostConnection = "No bots from this host (%ip%)";
+        config.ownHostIps = Arrays.asList("203.0.113.10", "198.51.100.0/24");
+
+        GeoRestrictService.CheckResult explicit = service.checkIp("203.0.113.10", "tester").join();
+        assertFalse(explicit.allowed);
+        assertEquals(DecisionReason.OWN_HOST_BLOCKED, explicit.reasonCode);
+        assertEquals("No bots from this host (203.0.113.10)", explicit.reason);
+
+        GeoRestrictService.CheckResult cidr = service.checkIp("198.51.100.7", "tester").join();
+        assertEquals(DecisionReason.OWN_HOST_BLOCKED, cidr.reasonCode);
+
+        GeoRestrictService.CheckResult outside = service.checkIp("198.51.101.7", "tester").join();
+        assertTrue(outside.reasonCode != DecisionReason.OWN_HOST_BLOCKED);
+    }
+
+    @Test
+    void ownHostBlockingIsOffByDefault() {
+        config.kickMessageOwnHostConnection = "No bots from this host";
+        config.ownHostIps = Arrays.asList("203.0.113.10");
+        GeoRestrictService.CheckResult result = service.checkIp("203.0.113.10", "tester").join();
+        assertTrue(result.reasonCode != DecisionReason.OWN_HOST_BLOCKED);
+    }
+
+    @Test
+    void placeholdersFallBackToUnknownWithoutInfo() {
+        assertEquals("Unknown/Unknown",
+            GeoRestrictService.applyPlaceholders("%country%/%asn%", null, null));
+        assertEquals("plain text", GeoRestrictService.applyPlaceholders("plain text", null, "alex"));
+    }
 }

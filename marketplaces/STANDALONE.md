@@ -20,7 +20,7 @@
 
 ### CLI Execution
 ```bash
-java -jar georestrict-standalone-2.1.0.jar
+java -jar georestrict-standalone-2.2.0.jar
 ```
 
 ### Programmatic Integration

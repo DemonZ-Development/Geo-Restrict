@@ -7,6 +7,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bstats.bukkit.Metrics;
@@ -16,10 +17,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import zip.linuxaddict.georestrict.CommandHandler;
 import zip.linuxaddict.georestrict.ConfigLoader;
+import zip.linuxaddict.georestrict.DecisionReason;
 import zip.linuxaddict.georestrict.GeoCache;
 import zip.linuxaddict.georestrict.GeoConfig;
 import zip.linuxaddict.georestrict.GeoRestrictService;
 import zip.linuxaddict.georestrict.PluginInfo;
+import zip.linuxaddict.georestrict.StartupMessages;
 import zip.linuxaddict.georestrict.UpdateChecker;
 import zip.linuxaddict.georestrict.api.GeoRestrictAPI;
 import zip.linuxaddict.georestrict.scheduler.BukkitTaskScheduler;
@@ -27,6 +30,7 @@ import zip.linuxaddict.georestrict.scheduler.FoliaTaskScheduler;
 import zip.linuxaddict.georestrict.scheduler.TaskScheduler;
 
 import java.io.File;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -113,7 +117,30 @@ public class GeoRestrictBukkitPlugin extends JavaPlugin implements Listener {
         });
         cmd.setTabCompleter((sender, command, alias, args) -> {
             if (args.length == 1) {
-                return java.util.Arrays.asList("check", "purgecache", "cachestats", "reload");
+                String prefix = args[0].toLowerCase(java.util.Locale.ROOT);
+                java.util.List<String> subs = java.util.Arrays.asList(
+                    "check", "stats", "recent", "validate", "testdiscord", "setup", "help",
+                    "purgecache", "cachestats", "reload");
+                java.util.List<String> out = new java.util.ArrayList<>();
+                for (String sub : subs) if (sub.startsWith(prefix)) out.add(sub);
+                return out;
+            }
+            if (args.length == 2 && args[0].equalsIgnoreCase("check")) {
+                String prefix = args[1].toLowerCase(java.util.Locale.ROOT);
+                java.util.List<String> out = new java.util.ArrayList<>();
+                for (Player online : getServer().getOnlinePlayers()) {
+                    if (online.getName().toLowerCase(java.util.Locale.ROOT).startsWith(prefix)) {
+                        out.add(online.getName());
+                    }
+                }
+                return out;
+            }
+            if (args.length == 2 && args[0].equalsIgnoreCase("stats")) {
+                return "reset".startsWith(args[1].toLowerCase(java.util.Locale.ROOT))
+                    ? java.util.Collections.singletonList("reset") : java.util.Collections.emptyList();
+            }
+            if (args.length == 2 && args[0].equalsIgnoreCase("recent")) {
+                return java.util.Arrays.asList("5", "10", "20", "50");
             }
             return java.util.Collections.emptyList();
         });
@@ -127,8 +154,12 @@ public class GeoRestrictBukkitPlugin extends JavaPlugin implements Listener {
                 if (now > lastModified) {
                     lastModified = now;
                     log.info("Config changed, reloading...");
-                    GeoConfig fresh = ConfigLoader.load(configFile);
-                    applyConfig(fresh, () -> log.info("Config reloaded."));
+                    ConfigLoader.LoadResult loaded = ConfigLoader.tryLoad(configFile);
+                    if (!loaded.parseOk) {
+                        log.error("Config reload refused ({}); keeping current settings. Fix config.yml.", loaded.error);
+                        return;
+                    }
+                    applyConfig(loaded.config, () -> log.info("Config reloaded."));
                 }
             }
         }, 100L, 100L);
@@ -136,7 +167,20 @@ public class GeoRestrictBukkitPlugin extends JavaPlugin implements Listener {
 
     private void startUpdateChecker() {
         if (!config.updateCheck) return;
-        updateChecker = new UpdateChecker(PluginInfo.VERSION, PluginInfo.MODRINTH_PROJECT);
+        String platform = "paper";
+        try {
+            Class.forName("io.papermc.paper.threadedregions.RegionizedServer");
+            platform = "folia";
+        } catch (ClassNotFoundException ignored) {
+        }
+        String mcVersion = null;
+        String bukkitVersion = getServer().getBukkitVersion();
+        if (bukkitVersion != null) {
+            String candidate = bukkitVersion.split("-", 2)[0].trim();
+            if (candidate.matches("[0-9]+(\\.[0-9]+)+")) mcVersion = candidate;
+        }
+        updateChecker = new UpdateChecker(PluginInfo.VERSION, PluginInfo.MODRINTH_PROJECT,
+            platform, mcVersion, config.updateSource);
         scheduler.runTimerAsync(this, () ->
             updateChecker.checkForUpdate().thenAccept(latest -> {
                 if (latest != null) log.info("Update available: {}", latest);
@@ -184,7 +228,8 @@ public class GeoRestrictBukkitPlugin extends JavaPlugin implements Listener {
             log.error("Lookup failed during login for {}", name, e);
             if (config.blockOnLookupFailure) {
                 GeoRestrictService.CheckResult result = new GeoRestrictService.CheckResult(
-                    false, config.kickMessageLookupFailure, null);
+                    false, GeoRestrictService.applyPlaceholders(config.kickMessageLookupFailure, null, name),
+                    null, DecisionReason.LOOKUP_FAILED, "lookup error during login");
                 pendingChecks.put(uuid, new PendingCheck(result, System.currentTimeMillis()));
             }
         }
@@ -207,11 +252,23 @@ public class GeoRestrictBukkitPlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
         if (updateChecker != null && updateChecker.isUpdateAvailable()
-            && event.getPlayer().hasPermission("georestrict.admin")) {
-            event.getPlayer().sendMessage(CommandHandler.legacy(
+            && player.hasPermission("georestrict.admin")) {
+            player.sendMessage(CommandHandler.legacy(
                 "&7[&bGeoRestrict&7] Update available: &b" + updateChecker.getLatestVersion()));
         }
+        boolean adminsOnly = config.events == null || config.events.wishAdminsOnly;
+        if (!adminsOnly || player.hasPermission("georestrict.admin")) {
+            StartupMessages.chatWish(config, LocalDate.now(), player.getName())
+                .ifPresent(wish -> player.sendMessage(CommandHandler.legacy(wish)));
+        }
+    }
+
+    @EventHandler
+    public void onServerLoad(ServerLoadEvent event) {
+        if (event.getType() != ServerLoadEvent.LoadType.STARTUP) return;
+        StartupMessages.build(config, getDataFolder(), LocalDate.now()).forEach(log::info);
     }
 
     public static TaskScheduler createScheduler() {

@@ -11,7 +11,9 @@ package zip.linuxaddict.georestrict;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class UpdateCheckerTest {
@@ -38,6 +40,42 @@ class UpdateCheckerTest {
     void stripsLeadingVAndPreRelease() {
         assertTrue(call("2.0.0", "v3.0.0-rc.1"));
         assertTrue(call("2.0.0-beta.1", "2.0.0"));
+    }
+
+    @Test
+    void parsesDemonZLatestVersion() {
+        assertEquals("2.3.0", UpdateChecker.parseDemonZLatest(
+            "{\"latest_version\":\"2.3.0\",\"has_update\":true}"));
+        assertEquals("2.3.0", UpdateChecker.parseDemonZLatest(
+            "{\"release\":{\"version\":\"2.3.0\"}}"));
+        assertNull(UpdateChecker.parseDemonZLatest("{\"latest_version\":null}"));
+        assertNull(UpdateChecker.parseDemonZLatest("not json"));
+        assertNull(UpdateChecker.parseDemonZLatest(null));
+    }
+
+    @Test
+    void newerOfPicksTheNewestCandidate() {
+        assertEquals("2.3.0", UpdateChecker.newerOf("2.2.0", "2.3.0"));
+        assertEquals("2.3.0", UpdateChecker.newerOf("2.3.0", "2.2.0"));
+        assertEquals("2.3.0", UpdateChecker.newerOf(null, "2.3.0"));
+        assertEquals("2.3.0", UpdateChecker.newerOf("2.3.0", null));
+        assertNull(UpdateChecker.newerOf(null, null));
+    }
+
+    @Test
+    void loadersJsonMatchesPlatformFamilies() {
+        assertTrue(UpdateChecker.loadersJson("paper").contains("\"folia\""));
+        assertEquals("[\"velocity\"]", UpdateChecker.loadersJson("velocity"));
+        assertEquals("[\"fabric\"]", UpdateChecker.loadersJson("fabric"));
+        assertEquals("[\"pumpkin\"]", UpdateChecker.loadersJson("pumpkin"));
+    }
+
+    @Test
+    void invalidSourceModeFallsBackToAuto() throws Exception {
+        UpdateChecker checker = new UpdateChecker("2.2.0", "georestrict", "paper", null, "bogus");
+        var field = UpdateChecker.class.getDeclaredField("sourceMode");
+        field.setAccessible(true);
+        assertEquals("auto", field.get(checker));
     }
 
     private boolean call(String current, String remote) {

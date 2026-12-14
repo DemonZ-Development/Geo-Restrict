@@ -49,11 +49,13 @@ pub struct Config {
     pub kick_message_lookup_failure: String,
     pub kick_message_local_connection: String,
     pub floodgate: Bedrock,
+    pub update_check: bool,
+    pub update_source: String,
 }
 impl Default for Config {
     fn default() -> Self {
         Self {
-            config_version: 6,
+            config_version: 7,
             cache_ttl_days: 30,
             connection_timeout_ms: 3000,
             gateway_url: "https://geoprotect.demonzdevelopment-e64.workers.dev/".into(),
@@ -80,6 +82,8 @@ impl Default for Config {
             kick_message_local_connection:
                 "Local network connections are not allowed on this server.".into(),
             floodgate: Bedrock::default(),
+            update_check: true,
+            update_source: "auto".into(),
         }
     }
 }
@@ -88,10 +92,14 @@ impl Config {
         let text = std::fs::read_to_string(path).map_err(|e| format!("Cannot read config: {e}"))?;
         let mut c: Self =
             serde_yaml_ng::from_str(&text).map_err(|e| format!("Invalid config: {e}"))?;
-        if c.config_version > 6 {
+        if c.config_version > 7 {
             return Err("Config belongs to a newer GeoRestrict release".into());
         }
-        c.config_version = 6;
+        c.config_version = 7;
+        c.update_source = c.update_source.trim().to_lowercase();
+        if !matches!(c.update_source.as_str(), "auto" | "demonz" | "modrinth") {
+            c.update_source = "auto".into();
+        }
         c.connection_timeout_ms = c.connection_timeout_ms.clamp(250, 30_000);
         c.cache_ttl_days = c.cache_ttl_days.min(3650);
         c.max_cache_entries = c.max_cache_entries.clamp(1, 100_000);
@@ -299,6 +307,132 @@ pub fn is_public(ip: &str) -> bool {
         None => false,
     }
 }
+pub fn compare_versions(left: &str, right: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let (left_parts, left_pre) = split_version(left);
+    let (right_parts, right_pre) = split_version(right);
+    for index in 0..left_parts.len().max(right_parts.len()) {
+        let a = left_parts.get(index).copied().unwrap_or(0);
+        let b = right_parts.get(index).copied().unwrap_or(0);
+        match a.cmp(&b) {
+            Ordering::Equal => continue,
+            other => return other,
+        }
+    }
+    match (left_pre, right_pre) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Greater,
+        (Some(_), None) => Ordering::Less,
+        (Some(a), Some(b)) => compare_prerelease(a, b),
+    }
+}
+fn split_version(version: &str) -> (Vec<u64>, Option<&str>) {
+    let trimmed = version.trim();
+    let without_v = trimmed
+        .strip_prefix('v')
+        .or_else(|| trimmed.strip_prefix('V'))
+        .unwrap_or(trimmed);
+    let (core, pre) = match without_v.split_once('-') {
+        Some((core, pre)) => (core, Some(pre)),
+        None => (without_v, None),
+    };
+    let parts = core
+        .split('.')
+        .map(|part| part.trim().parse::<u64>().unwrap_or(0))
+        .collect();
+    (parts, pre)
+}
+fn compare_prerelease(left: &str, right: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let left_parts: Vec<&str> = left.split('.').collect();
+    let right_parts: Vec<&str> = right.split('.').collect();
+    for index in 0..left_parts.len().max(right_parts.len()) {
+        let (Some(a), Some(b)) = (left_parts.get(index), right_parts.get(index)) else {
+            return left_parts.len().cmp(&right_parts.len());
+        };
+        let ordering = match (a.parse::<u64>(), b.parse::<u64>()) {
+            (Ok(x), Ok(y)) => x.cmp(&y),
+            _ => a.cmp(b),
+        };
+        if ordering != Ordering::Equal {
+            return ordering;
+        }
+    }
+    Ordering::Equal
+}
+fn valid_version(version: &str) -> bool {
+    let trimmed = version.trim();
+    let without_v = trimmed
+        .strip_prefix('v')
+        .or_else(|| trimmed.strip_prefix('V'))
+        .unwrap_or(trimmed);
+    let core = without_v.split('-').next().unwrap_or("");
+    !core.is_empty()
+        && core
+            .split('.')
+            .all(|part| !part.is_empty() && part.parse::<u64>().is_ok())
+}
+pub fn parse_demonz_latest(body: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(body).ok()?;
+    let latest = value
+        .get("latest_version")
+        .and_then(|candidate| candidate.as_str())
+        .or_else(|| {
+            value
+                .get("release")
+                .and_then(|release| release.get("version"))
+                .and_then(|candidate| candidate.as_str())
+        })?;
+    valid_version(latest).then(|| latest.trim().to_string())
+}
+pub fn parse_modrinth_latest(body: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(body).ok()?;
+    let entries = value.as_array()?;
+    let mut newest: Option<String> = None;
+    for entry in entries {
+        let kind = entry.get("version_type").and_then(|kind| kind.as_str());
+        if let Some(kind) = kind {
+            if !kind.eq_ignore_ascii_case("release") {
+                continue;
+            }
+        }
+        let Some(candidate) = entry.get("version_number").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        if !valid_version(candidate) {
+            continue;
+        }
+        let is_newer = match &newest {
+            None => true,
+            Some(current) => compare_versions(candidate, current) == std::cmp::Ordering::Greater,
+        };
+        if is_newer {
+            newest = Some(candidate.trim().to_string());
+        }
+    }
+    newest
+}
+pub fn pick_update_candidate(
+    demonz: Option<String>,
+    modrinth: Option<String>,
+    current: &str,
+) -> Option<String> {
+    let newest = match (demonz, modrinth) {
+        (Some(a), Some(b)) => {
+            if compare_versions(&b, &a) == std::cmp::Ordering::Greater {
+                Some(b)
+            } else {
+                Some(a)
+            }
+        }
+        (Some(a), None) => Some(a),
+        (None, Some(b)) => Some(b),
+        (None, None) => None,
+    };
+    newest.filter(|candidate| {
+        compare_versions(candidate, current) == std::cmp::Ordering::Greater
+    })
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -437,6 +571,38 @@ mod tests {
             assert!(Config::load(&path).is_err(), "{text}");
         }
         std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn update_candidate_parsing_and_selection() {
+        assert_eq!(
+            parse_demonz_latest(r#"{"latest_version":"2.3.0"}"#).as_deref(),
+            Some("2.3.0")
+        );
+        assert_eq!(
+            parse_demonz_latest(r#"{"release":{"version":"v2.3.1"}}"#).as_deref(),
+            Some("v2.3.1")
+        );
+        assert_eq!(parse_demonz_latest("not json"), None);
+        assert_eq!(
+            parse_modrinth_latest(
+                r#"[{"version_number":"2.3.0","version_type":"release"},{"version_number":"9.9.9","version_type":"beta"}]"#
+            )
+            .as_deref(),
+            Some("2.3.0")
+        );
+        assert_eq!(
+            pick_update_candidate(Some("2.3.0".into()), Some("2.2.0".into()), "2.2.0").as_deref(),
+            Some("2.3.0")
+        );
+        assert_eq!(pick_update_candidate(Some("2.2.0".into()), None, "2.2.0"), None);
+        assert_eq!(
+            compare_versions("2.2.0", "2.2.0-beta.1"),
+            std::cmp::Ordering::Greater
+        );
+        assert_eq!(
+            compare_versions("2.2.0-rc.2", "2.2.0-rc.10"),
+            std::cmp::Ordering::Less
+        );
     }
     #[test]
     fn failed_incomplete_and_untrusted_gateway_data() {

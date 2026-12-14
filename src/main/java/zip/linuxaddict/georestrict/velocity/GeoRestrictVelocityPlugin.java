@@ -22,11 +22,13 @@ import zip.linuxaddict.georestrict.GeoCache;
 import zip.linuxaddict.georestrict.GeoConfig;
 import zip.linuxaddict.georestrict.GeoRestrictService;
 import zip.linuxaddict.georestrict.PluginInfo;
+import zip.linuxaddict.georestrict.StartupMessages;
 import zip.linuxaddict.georestrict.UpdateChecker;
 import zip.linuxaddict.georestrict.api.GeoRestrictAPI;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.time.Duration;
 import java.util.Optional;
 
@@ -79,6 +81,7 @@ public class GeoRestrictVelocityPlugin {
         logger.info("GeoRestrict enabled.");
         logger.info(PluginInfo.COMMUNITY_MESSAGE);
         logger.info(PluginInfo.FEEDBACK_MESSAGE);
+        StartupMessages.build(config, dataDirectory.toFile(), LocalDate.now()).forEach(logger::info);
     }
 
     @SuppressWarnings("PMD.UnusedPrivateMethod")
@@ -127,8 +130,12 @@ public class GeoRestrictVelocityPlugin {
                 if (now > lastModified) {
                     lastModified = now;
                     logger.info("Config changed, reloading...");
-                    GeoConfig fresh = ConfigLoader.load(configFile);
-                    applyConfig(fresh, () -> logger.info("Config reloaded."));
+                    ConfigLoader.LoadResult loaded = ConfigLoader.tryLoad(configFile);
+                    if (!loaded.parseOk) {
+                        logger.error("Config reload refused ({}); keeping current settings. Fix config.yml.", loaded.error);
+                        return;
+                    }
+                    applyConfig(loaded.config, () -> logger.info("Config reloaded."));
                 }
             }
         }).repeat(Duration.ofSeconds(5)).schedule();
@@ -136,7 +143,8 @@ public class GeoRestrictVelocityPlugin {
 
     private void startUpdateChecker() {
         if (!config.updateCheck) return;
-        updateChecker = new UpdateChecker(PluginInfo.VERSION, PluginInfo.MODRINTH_PROJECT);
+        updateChecker = new UpdateChecker(PluginInfo.VERSION, PluginInfo.MODRINTH_PROJECT,
+            "velocity", null, config.updateSource);
         server.getScheduler().buildTask(this, () ->
             updateChecker.checkForUpdate().thenAccept(latest -> {
                 if (latest != null) logger.info("Update available: {}", latest);
@@ -180,10 +188,16 @@ public class GeoRestrictVelocityPlugin {
 
     @Subscribe
     public void onPostLogin(PostLoginEvent event) {
+        Player player = event.getPlayer();
         if (updateChecker != null && updateChecker.isUpdateAvailable()
-            && event.getPlayer().hasPermission("georestrict.admin")) {
-            event.getPlayer().sendMessage(LEGACY.deserialize(CommandHandler.legacy(
+            && player.hasPermission("georestrict.admin")) {
+            player.sendMessage(LEGACY.deserialize(CommandHandler.legacy(
                 "&7[&bGeoRestrict&7] Update available: &b" + updateChecker.getLatestVersion())));
+        }
+        boolean adminsOnly = config.events == null || config.events.wishAdminsOnly;
+        if (!adminsOnly || player.hasPermission("georestrict.admin")) {
+            StartupMessages.chatWish(config, LocalDate.now(), player.getUsername())
+                .ifPresent(wish -> player.sendMessage(LEGACY.deserialize(CommandHandler.legacy(wish))));
         }
     }
 

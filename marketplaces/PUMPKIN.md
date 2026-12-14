@@ -37,12 +37,12 @@ GeoRestrict for Pumpkin is a self-contained WebAssembly (WASI) component built d
 
 ## Installation
 
-1. Download **`georestrict-pumpkin-2.1.0.wasm`** from the [GitHub Releases](https://github.com/DemonZ-Development/Geo-Restrict/releases/tag/v2.1.0) or [DemonZ Development](https://demonz.org/projects/georestrict).
-2. Place `georestrict-pumpkin-2.1.0.wasm` into your Pumpkin server's `plugins/` directory:
+1. Download **`georestrict-pumpkin-2.2.0.wasm`** from the [GitHub Releases](https://github.com/DemonZ-Development/Geo-Restrict/releases/tag/v2.2.0) or [DemonZ Development](https://demonz.org/projects/georestrict).
+2. Place `georestrict-pumpkin-2.2.0.wasm` into your Pumpkin server's `plugins/` directory:
    ```text
    pumpkin/
    ├── plugins/
-   │   └── georestrict-pumpkin-2.1.0.wasm
+   │   └── georestrict-pumpkin-2.2.0.wasm
    ```
 3. Start Pumpkin. The server will request permission grants:
    - **Own-folder filesystem access** (for `plugins/data/georestrict/` configuration and cache).

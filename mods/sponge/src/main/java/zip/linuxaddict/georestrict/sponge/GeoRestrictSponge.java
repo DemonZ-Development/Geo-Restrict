@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.inject.Inject;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -60,7 +61,15 @@ public final class GeoRestrictSponge {
             return thread;
         });
         watcher.scheduleAtFixedRate(this::maintain, 2, 2, TimeUnit.SECONDS);
+        if (settings.updateCheck) {
+            UpdateChecker checker = new UpdateChecker(PluginInfo.VERSION, PluginInfo.MODRINTH_PROJECT,
+                "sponge", null, settings.updateSource);
+            watcher.scheduleAtFixedRate(() -> checker.checkForUpdate().thenAccept(latest -> {
+                if (latest != null) logger.info("Update available: {}", latest);
+            }), 5, 6, TimeUnit.HOURS);
+        }
         logger.info("GeoRestrict Sponge enabled v{}; config {}", PluginInfo.VERSION, config);
+        StartupMessages.build(settings, directory.toFile(), LocalDate.now()).forEach(logger::info);
     }
 
     private void onServerThread(Runnable action) {
@@ -70,9 +79,14 @@ public final class GeoRestrictSponge {
     private void maintain() {
         try {
             if (config.toFile().lastModified() != modified) {
-                service.setConfig(ConfigLoader.load(config.toFile()));
                 modified = config.toFile().lastModified();
-                logger.info("GeoRestrict config changed, reloaded.");
+                ConfigLoader.LoadResult loaded = ConfigLoader.tryLoad(config.toFile());
+                if (!loaded.parseOk) {
+                    logger.error("GeoRestrict config reload refused ({}); keeping current settings. Fix config.yml.", loaded.error);
+                } else {
+                    service.setConfig(loaded.config);
+                    logger.info("GeoRestrict config changed, reloaded.");
+                }
             }
             cache.purgeExpired(service.getConfig().cacheTtlDays);
         } catch (RuntimeException error) { logger.error("GeoRestrict maintenance failed", error); }

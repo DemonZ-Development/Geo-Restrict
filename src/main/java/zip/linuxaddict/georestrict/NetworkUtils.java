@@ -12,7 +12,13 @@ package zip.linuxaddict.georestrict;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.SocketException;
 import java.net.UnknownHostException;
+import java.util.Arrays;
+import java.util.Enumeration;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 public final class NetworkUtils {
 
@@ -54,6 +60,89 @@ public final class NetworkUtils {
         } catch (UnknownHostException e) {
             return false;
         }
+    }
+
+    public static Set<String> localInterfaceIps() {
+        Set<String> out = new LinkedHashSet<>();
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces.hasMoreElements()) {
+                Enumeration<InetAddress> addresses =
+                    interfaces.nextElement().getInetAddresses();
+                while (addresses.hasMoreElements()) {
+                    out.add(addresses.nextElement().getHostAddress());
+                }
+            }
+        } catch (SocketException ignored) {
+        }
+        return out;
+    }
+
+    public static boolean matchesIpOrCidr(String ip, String entry) {
+        if (ip == null || entry == null) return false;
+        try {
+            byte[] ipBytes = canonicalBytes(parseIpLiteral(stripZone(ip.trim())));
+            String value = stripZone(entry.trim());
+            int slash = value.indexOf('/');
+            if (slash < 0) {
+                return Arrays.equals(ipBytes, canonicalBytes(parseIpLiteral(value)));
+            }
+            if (value.indexOf('/', slash + 1) >= 0) return false;
+            int prefix = Integer.parseInt(value.substring(slash + 1).trim());
+            byte[] networkBytes = canonicalBytes(parseIpLiteral(value.substring(0, slash).trim()));
+            if (networkBytes.length != ipBytes.length) return false;
+            if (prefix < 0 || prefix > ipBytes.length * 8) return false;
+            int fullBytes = prefix / 8;
+            int remainingBits = prefix % 8;
+            for (int i = 0; i < fullBytes; i++) {
+                if (ipBytes[i] != networkBytes[i]) return false;
+            }
+            if (remainingBits > 0) {
+                int mask = (0xFF << (8 - remainingBits)) & 0xFF;
+                if ((ipBytes[fullBytes] & mask) != (networkBytes[fullBytes] & mask)) return false;
+            }
+            return true;
+        } catch (RuntimeException | UnknownHostException ignored) {
+            return false;
+        }
+    }
+
+    public static boolean isValidIpOrCidr(String entry) {
+        if (entry == null) return false;
+        String value = stripZone(entry.trim());
+        try {
+            int slash = value.indexOf('/');
+            if (slash < 0) {
+                parseIpLiteral(value);
+                return true;
+            }
+            if (value.indexOf('/', slash + 1) >= 0) return false;
+            byte[] networkBytes = canonicalBytes(parseIpLiteral(value.substring(0, slash).trim()));
+            int prefix = Integer.parseInt(value.substring(slash + 1).trim());
+            return prefix >= 0 && prefix <= networkBytes.length * 8;
+        } catch (RuntimeException | UnknownHostException ignored) {
+            return false;
+        }
+    }
+
+    private static String stripZone(String value) {
+        int zone = value.indexOf('%');
+        return zone >= 0 && value.indexOf(':') >= 0 ? value.substring(0, zone) : value;
+    }
+
+    private static byte[] canonicalBytes(InetAddress addr) {
+        byte[] bytes = addr.getAddress();
+        if (bytes.length == 16 && isV4Mapped(bytes)) {
+            return Arrays.copyOfRange(bytes, 12, 16);
+        }
+        return bytes;
+    }
+
+    private static boolean isV4Mapped(byte[] b) {
+        for (int i = 0; i < 10; i++) {
+            if (b[i] != 0) return false;
+        }
+        return b[10] == (byte) 0xFF && b[11] == (byte) 0xFF;
     }
 
     private static InetAddress parseIpLiteral(String ip) throws UnknownHostException {

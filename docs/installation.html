@@ -110,14 +110,14 @@ cargo build --locked --release --target wasm32-wasip2 --manifest-path adapters/p
             <p class="fade-in">Approve its own-folder file access and outbound HTTP permissions in Pumpkin. Configure <code>plugins/data/georestrict/config.yml</code>; local blocking is disabled by default. Commands include <code>/gr info</code>, <code>/gr reload</code>, <code>/gr check &lt;ip&gt;</code> and <code>/gr cache clear</code>. Native Bedrock players use the same Bedrock bypass settings. Read the release evidence for the exact tested server version.</p>
 
             <h3 class="fade-in">Fabric / Forge / NeoForge candidate mods</h3>
-            <p class="fade-in">The unreleased v2.1.0 source includes dedicated-server mods targeting Minecraft 1.20 through 26.3. Build them from the repository with Maven and JDK 17 or newer:</p>
+            <p class="fade-in">The unreleased v2.2.0 source includes dedicated-server mods targeting Minecraft 1.20 through 26.4. Build them from the repository with Maven and JDK 17 or newer:</p>
             <div class="code-block-wrapper fade-in">
                 <span class="code-label">shell</span>
 <pre><code>mvn -f mods/pom.xml package
 # Select the jar matching your dedicated server's loader:
-cp mods/fabric/target/georestrict-fabric-2.1.0.jar /path/to/server/mods/
-# Forge: mods/forge/target/georestrict-forge-2.1.0.jar
-# NeoForge: mods/neoforge/target/georestrict-neoforge-2.1.0.jar
+cp mods/fabric/target/georestrict-fabric-2.2.0.jar /path/to/server/mods/
+# Forge: mods/forge/target/georestrict-forge-2.2.0.jar
+# NeoForge: mods/neoforge/target/georestrict-neoforge-2.2.0.jar
 </code></pre>
             </div>
             <p class="fade-in">Restart the server. Clients do not need GeoRestrict, and Fabric API is not required. The configuration is created at <code>config/georestrict/config.yml</code>. Commands use Minecraft's native administrator permissions. Minecraft 1.20–1.20.4 needs Java 17, 1.20.5–1.21.11 needs Java 21, and 26.x needs Java 25.</p>
@@ -127,7 +127,7 @@ cp mods/fabric/target/georestrict-fabric-2.1.0.jar /path/to/server/mods/
             <p class="fade-in">On startup you should see this in the console:</p>
             <div class="code-block-wrapper fade-in">
                 <span class="code-label">console</span>
-<pre><code>[GeoRestrict] GeoRestrict v2.1.0 starting...
+<pre><code>[GeoRestrict] GeoRestrict v2.2.0 starting...
 [GeoRestrict] GeoRestrict enabled.
 [GeoRestrict] Demonz Development believes listening to its users comes before anything else.
 [GeoRestrict] Found a bug, have a report, or want to share feedback? Join our Discord:

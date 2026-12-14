@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v2.2.0] - 2026-12-12
+
+### Added
+- **Admin commands for everyday questions**: `stats` (allowed/blocked counts by reason, cache hit rate, gateway errors/timeouts, latency; `stats reset` zeroes it), `recent [n]` (last allow/block decisions, IPs masked by default), `validate` (checks `config.yml` for typos without applying anything), `testdiscord` (sends a sample alert through the configured webhook), `setup` (plain-language setup checklist from the active config) and `help`.
+- **Structured decision reasons**: every check now carries a reason code (country/ASN/ VPN/local/lookup-failure/bypass) plus a detail such as the matched VPN keyword. `/georestrict check` shows the full picture: verdict, why, country name, flags, cache-vs-gateway source and latency. `GeoRestrictAPI.getStats()` exposes the counters.
+- **Seasonal events** (`events:` config section): New Year, Valentine's Day, Easter Sunday, St. Patrick's Day, Halloween and Christmas Day. At startup (never on reload) the console shows a countdown from `countdownDays` (default 30, one month) before each event and a highlighted Demonz Development wish on the day; admins also receive a private chat wish every time they join on the event day. Every startup ends with a coloured "support this project" Discord line.
+- **Own-host connection blocking**: opt-in `blockOwnHostConnections` rejects players connecting from the server's own machine (auto-detected interface IPs, plus explicit `ownHostIps` entries as IPs or CIDRs for NAT/public-IP cases such as bots running on your own machine).
+- **After-update changelog notice**: the first start after updating prints what changed in the console exactly once (tracked by `last-version.txt`); ordinary restarts stay quiet.
+- **Kick-message placeholders**: `%player%`, `%ip%`, `%country%`, `%countryName%`, `%asn%` and `%isp%` in all kick messages. Existing messages are unchanged.
+- **Recent-decisions log** (`logging.recentDecisions`, default 100): bounded, memory-only, nothing written to disk.
+
+### Changed
+- **Safer config reload**: a `config.yml` that fails to parse no longer silently replaces your rules with defaults on reload (or via the file watchers); the previous settings stay active and the error is reported. Run `/georestrict validate` to diagnose. Config schema v7 adds the `logging:` and `events:` sections by auto-migration; bare ASN numbers (`15169`) are normalized to `AS15169`.
+
+### Compatibility
+- Minecraft **26.4** is supported across the plugin jar, Fabric/Forge/NeoForge mods and the Pumpkin adapter (plugin-api `0.3.0+26.4-26.70`); Folia 26.4 upstream builds were not yet published at release time and are recorded as an upstream gap in the live matrix.
+- Additive only: existing config keys, kick messages and API methods keep working. Commands/events are shared by the Java surfaces; the Pumpkin adapter implements the update checker natively.
+
+---
+
 ## [v2.1.0] - 2026-10-14
 
 ### Added
@@ -89,7 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Multi-Platform Single JAR**: One shaded JAR runs on Paper, Spigot, Bukkit, Purpur, Folia, BungeeCord, Waterfall, and Velocity.
 - **Rule Engine**: Country ALLOWLIST/BLOCKLIST modes, ASN filtering, and ISP keyword VPN detection.
-- **Fail-Closed Architecture**: Cloudflare Worker Gateway with VPS MaxMind MMDB fallback.
+- **Fail-Closed Architecture**: Cloudflare Worker Gateway with own-machine MMDB fallback.
 - **Atomic Local Cache**: Bounded `geo_cache.json` with 5-second debounced atomic disk persistence and scheduled expiry cleanup.
 - **Discord Webhooks**: Custom embeds with IP masking enabled by default.
 - **Folia Support**: Native detection and regionized scheduler integration.

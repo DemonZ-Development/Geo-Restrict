@@ -38,12 +38,27 @@ public final class GeoRestrictGeyser implements Extension {
         watcher.scheduleAtFixedRate(() -> {
             try {
                 if (config.toFile().lastModified() != modified) {
-                    service.setConfig(ConfigLoader.load(config.toFile()));modified = config.toFile().lastModified();
-                    log.info("GeoRestrict Geyser config changed, reloaded.");
+                    modified = config.toFile().lastModified();
+                    ConfigLoader.LoadResult loaded = ConfigLoader.tryLoad(config.toFile());
+                    if (!loaded.parseOk) {
+                        log.error("GeoRestrict config reload refused ({}); keeping current settings. Fix config.yml.", loaded.error);
+                    } else {
+                        service.setConfig(loaded.config);
+                        log.info("GeoRestrict Geyser config changed, reloaded.");
+                    }
                 }
             } catch (RuntimeException error) { log.error("Geyser configuration reload failed", error); }
         }, 2, 2, TimeUnit.SECONDS);
+        GeoConfig initialSettings = service.getConfig();
+        if (initialSettings.updateCheck) {
+            UpdateChecker checker = new UpdateChecker(PluginInfo.VERSION, PluginInfo.MODRINTH_PROJECT,
+                "geyser", null, initialSettings.updateSource);
+            watcher.scheduleAtFixedRate(() -> checker.checkForUpdate().thenAccept(latest -> {
+                if (latest != null) log.info("Update available: {}", latest);
+            }), 5, 6, TimeUnit.HOURS);
+        }
         log.info("GeoRestrict Geyser local-admission guard enabled v{}", PluginInfo.VERSION);
+        StartupMessages.build(service.getConfig(), dataFolder().toFile(), java.time.LocalDate.now()).forEach(log::info);
     }
 
     @Subscribe public void request(ConnectionRequestEvent event) {

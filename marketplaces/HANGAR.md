@@ -17,7 +17,7 @@ High-performance, affordable hosting for your Minecraft server. Premium hardware
 - you need a temporary VPN rule during an attack; or
 - you want the same policy at the proxy and backend without maintaining separate builds.
 
-## v2.1.0 highlights
+## v2.2.0 highlights
 
 - One jar targeting Java 17 bytecode for Paper, Folia, Velocity and the wider Bukkit and Bungee ecosystem
 - Opt-in local connection blocking (`blockLocalConnections`) before geolocation lookups
@@ -29,6 +29,8 @@ High-performance, affordable hosting for your Minecraft server. Premium hardware
 - Predictable behavior when lookup services are unavailable
 - Bukkit bypass enforcement that respects permissions
 - Discord notifications, update checks and practical admin commands
+- In-game stats, recent decisions, config validation and setup checklist commands
+- Seasonal event countdowns and wishes in the console, with private admin join wishes
 
 ## Live Statistics
 

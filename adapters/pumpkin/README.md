@@ -1,4 +1,4 @@
-# GeoRestrict 2.1.0 for Pumpkin
+# GeoRestrict 2.2.0 for Pumpkin
 
 This is a native Pumpkin plugin written in Rust and compiled to a WASI component.
 Its admission rules run inside Pumpkin. It does not need Java, a Bukkit plugin,
@@ -24,7 +24,7 @@ own-folder read/write permissions and outbound HTTP permission. Outbound HTTP
 is used for the existing GeoRestrict lookup gateway and an optional Discord
 webhook. Socket/listener/environment permissions are not requested.
 
-The packaged 2.1.0 candidate contains `georestrict-pumpkin-2.1.0.wasm`;
+The packaged 2.2.0 candidate contains `georestrict-pumpkin-2.2.0.wasm`;
 copy that file directly into `plugins/`. Keep one GeoRestrict component there.
 Its `source/` folder contains the native Rust sources and lockfile. To rebuild
 the packaged sources, change into `source/` and use the build command above.
@@ -54,10 +54,13 @@ is true. Pumpkin does not require Geyser or Floodgate to admit Bedrock players.
 Microsoft/Xbox authentication belongs to Pumpkin; an authenticated connection
 still has an IP and follows the same geographic admission rules.
 
-The Rust adapter does not implement the Java update checker or a JVM lookup
-thread pool; Pumpkin owns component scheduling. Supported runtime versions and
-actual live-test results must be read from the release evidence, not inferred
-from a successful build or from Java platform results.
+At load, the Rust adapter checks both the DemonZ updates API and Modrinth
+(`platform=pumpkin`) and logs when a newer release exists; failures are silent
+and never block admission. Set `updateCheck: false` to disable, or
+`updateSource: demonz|modrinth` to use one feed. It does not implement the
+Java plugin's lookup thread pool; Pumpkin owns component scheduling. Supported
+runtime versions and actual live-test results must be read from the release
+evidence, not inferred from a successful build or from Java platform results.
 
 The [native live evidence](../../test/live/pumpkin-results-2026-10-10.json) records 73 live
 assertions and six rule-engine tests for Pumpkin `0.2.0+26.3-26.51` (Java 26.3

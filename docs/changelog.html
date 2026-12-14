@@ -43,7 +43,19 @@
             </header>
 
             <section class="changelog-version fade-in">
-                <h2>v2.1.0 <span class="changelog-tag tag-latest">Latest</span></h2>
+                <h2>v2.2.0 <span class="changelog-tag tag-latest">Latest</span></h2>
+                <p class="release-date">12 December 2026 · admin tooling, seasonal events &amp; own-host blocking</p>
+                <ul class="changelog-list">
+                    <li class="added">New commands: <code>stats</code>, <code>recent</code>, <code>validate</code>, <code>testdiscord</code>, <code>setup</code> and <code>help</code>; <code>check</code> now explains exactly which rule fired.</li>
+                    <li class="added">Seasonal events with console countdowns and wishes (Christmas, Halloween, New Year, Easter and more) plus private admin join wishes on the day.</li>
+                    <li class="added">Opt-in own-host connection blocking (<code>blockOwnHostConnections</code> / <code>ownHostIps</code>) for bots running on your own machine.</li>
+                    <li class="added">After an update, the first start prints the changelog in the console exactly once; every startup ends with a Discord support line.</li>
+                    <li class="changed">A broken <code>config.yml</code> no longer silently replaces your rules on reload — the previous settings stay active. Kick messages support <code>%player%</code>, <code>%country%</code>, <code>%asn%</code> placeholders.</li>
+                </ul>
+            </section>
+
+            <section class="changelog-version fade-in">
+                <h2>v2.1.0</h2>
                 <p class="release-date">14 October 2026 · local player blocking &amp; native loader mods</p>
                 <ul class="changelog-list">
                     <li class="added">Opt-in <code>blockLocalConnections</code> and a configurable local kick message, with automatic IPv4/IPv6 detection.</li>

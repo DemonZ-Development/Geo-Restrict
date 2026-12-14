@@ -51,7 +51,7 @@ test('health endpoint is public and does not perform an upstream lookup', async 
   assert.equal(fetched, false);
   assert.deepEqual(await response.json(), {
     ok: true,
-    version: '2.1.0',
+    version: '2.2.0',
     vpsConfigured: true,
     providers: ['ipinfo', 'ip-api'],
     fallback: 'vps-local-mmdb',
@@ -144,7 +144,7 @@ test('singular IP_API_KEY enables the HTTPS Pro provider', async () => {
   assert.equal((await response.json()).isProxy, true);
 });
 
-test('VPS local lookup runs only after the external providers fail', async () => {
+test('own-machine local lookup runs only after the external providers fail', async () => {
   let requestedUrl;
   let requestedHeaders;
   const hosts = [];
@@ -183,7 +183,7 @@ test('VPS local lookup runs only after the external providers fail', async () =>
   assert.equal((await response.json()).provider, 'dbip-local');
 });
 
-test('a successful external provider prevents a VPS request', async () => {
+test('a successful external provider prevents an own-machine request', async () => {
   const hosts = [];
   const response = await runWorker(
     {
@@ -220,7 +220,7 @@ test('generic provider token aliases are accepted', async () => {
   assert.equal(requestedUrl.searchParams.get('token'), 'provider-secret');
 });
 
-test('invalid VPS configuration falls back to a direct provider', async () => {
+test('invalid own-machine configuration falls back to a direct provider', async () => {
   let requestedUrl;
   const response = await runWorker(
     {
@@ -420,7 +420,7 @@ test('status JSON probes providers and the fallback server for token holders', a
   assert.equal(response.headers.get('X-Robots-Tag'), 'noindex, nofollow');
   const body = await response.json();
   assert.equal(body.ok, true);
-  assert.equal(body.version, '2.1.0');
+  assert.equal(body.version, '2.2.0');
   assert.equal(body.overall, 'operational');
   assert.deepEqual(
     body.components.map(component => component.id),

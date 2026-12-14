@@ -14,7 +14,7 @@ import java.util.List;
 
 public final class GeoConfigConstants {
 
-    public static final int CURRENT_VERSION = 6;
+    public static final int CURRENT_VERSION = 7;
     public static final String DEFAULT_GATEWAY_URL = "https://geoprotect.demonzdevelopment-e64.workers.dev/";
 
     public static final List<String> DEFAULT_VPN_KEYWORDS = Arrays.asList(
@@ -82,6 +82,16 @@ public final class GeoConfigConstants {
         "# Public player IPs and existing bypasses keep their normal behavior.\n" +
         "blockLocalConnections: false\n" +
         "\n" +
+        "# ----- Connections from this host itself -----\n" +
+        "# Block players connecting from the same machine that hosts this\n" +
+        "# server (e.g. a bot/client on your own machine using its public IP).\n" +
+        "# Interface IPs are auto-detected; add IPs/CIDRs for NAT/public-IP\n" +
+        "# cases below (single IPs or CIDR ranges like 198.51.100.0/24).\n" +
+        "blockOwnHostConnections: false\n" +
+        "ownHostIps: []\n" +
+        "# ownHostIps:\n" +
+        "#   - \"203.0.113.10\"\n" +
+        "\n" +
         "# ----- Country -----\n" +
         "countryMode: BLOCKLIST    # ALLOWLIST | BLOCKLIST | DISABLED\n" +
         "countries:\n" +
@@ -105,10 +115,38 @@ public final class GeoConfigConstants {
         "kickMessageVpn: \"VPN or proxy connections are not allowed.\"\n" +
         "kickMessageLookupFailure: \"Geo verification is temporarily unavailable. Please try again later.\"\n" +
         "kickMessageLocalConnection: \"Local network connections are not allowed on this server.\"\n" +
+        "kickMessageOwnHostConnection: \"Connections from this server's own host are not allowed.\"\n" +
+        "\n" +
+        "# ----- Recent decisions log -----\n" +
+        "# Keeps the last N allow/block decisions in memory for:\n" +
+        "#   /georestrict recent\n" +
+        "# Nothing is written to disk; the list clears on restart. 0 disables.\n" +
+        "logging:\n" +
+        "  recentDecisions: 100\n" +
+        "\n" +
+        "# ----- Seasonal events -----\n" +
+        "# Built-in calendar: New Year (1 Jan), Valentine's Day (14 Feb),\n" +
+        "# Easter Sunday, St. Patrick's Day (17 Mar), Halloween (31 Oct)\n" +
+        "# and Christmas Day (25 Dec). New events are added over time.\n" +
+        "# consoleCountdown: print \"Christmas in X days\" lines at startup,\n" +
+        "#   starting countdownDays before the event (default 30 = one month).\n" +
+        "# consoleWish: print a highlighted Demonz Development wish in the\n" +
+        "#   console on the event day, as soon as the server has started.\n" +
+        "# joinWish: privately wish admins in chat every time they join\n" +
+        "#   on the event day. wishAdminsOnly false wishes every player.\n" +
+        "events:\n" +
+        "  enabled: true\n" +
+        "  consoleCountdown: true\n" +
+        "  consoleWish: true\n" +
+        "  joinWish: true\n" +
+        "  wishAdminsOnly: true\n" +
+        "  countdownDays: 30\n" +
         "\n" +
         "# ----- Cache & network -----\n" +
         "cacheTtlDays: 30\n" +
         "updateCheck: true\n" +
+        "# Update feed: auto (DemonZ + Modrinth, newest wins) | demonz | modrinth\n" +
+        "updateSource: auto\n" +
         "connectionTimeoutMs: 3000\n" +
         "\n" +
         "# ----- Floodgate / Geyser (Bedrock) -----\n" +

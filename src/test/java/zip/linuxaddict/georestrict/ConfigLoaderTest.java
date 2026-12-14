@@ -152,4 +152,98 @@ class ConfigLoaderTest {
         assertNotNull(config.floodgate);
         tmp.delete();
     }
+
+    @Test
+    void migratesV6ConfigWithLoggingAndEventsDefaults() throws Exception {
+        File tmp = File.createTempFile("geo-config-v6", ".yml");
+        Files.writeString(tmp.toPath(),
+            "configVersion: 6\ncountryMode: BLOCKLIST\ncountries: [US]\n", StandardCharsets.UTF_8);
+        GeoConfig config = ConfigLoader.load(tmp);
+        GeoConfig reloaded = ConfigLoader.load(tmp);
+        assertEquals(GeoConfigConstants.CURRENT_VERSION, config.configVersion);
+        assertEquals(7, config.configVersion);
+        assertEquals(100, reloaded.logging.recentDecisions);
+        assertTrue(reloaded.events.enabled);
+        assertEquals(30, reloaded.events.countdownDays);
+        String migrated = Files.readString(tmp.toPath(), StandardCharsets.UTF_8);
+        assertTrue(migrated.contains("events:"));
+        assertTrue(migrated.contains("countdownDays: 30"));
+        assertTrue(migrated.contains("recentDecisions: 100"));
+        tmp.delete();
+    }
+
+    @Test
+    void tryLoadReportsParseFailureInsteadOfHidingIt() throws Exception {
+        File tmp = File.createTempFile("geo-config-broken", ".yml");
+        Files.writeString(tmp.toPath(), "configVersion: " + GeoConfigConstants.CURRENT_VERSION
+            + "\nunknownSetting: true\n", StandardCharsets.UTF_8);
+        ConfigLoader.LoadResult result = ConfigLoader.tryLoad(tmp);
+        assertFalse(result.parseOk);
+        assertNotNull(result.error);
+        tmp.delete();
+    }
+
+    @Test
+    void validateWarnsAboutEmptyAllowlistAndBadCountryCodes() {
+        GeoConfig config = new GeoConfig();
+        config.countryMode = GeoConfig.RestrictionMode.ALLOWLIST;
+        config.countries = java.util.List.of();
+        assertTrue(ConfigLoader.validate(config).stream()
+            .anyMatch(w -> w.contains("every player will be blocked")));
+
+        config.countries = java.util.List.of("ZZZ");
+        assertTrue(ConfigLoader.validate(config).stream()
+            .anyMatch(w -> w.contains("Unrecognized country code")));
+    }
+
+    @Test
+    void bareAsnNumbersAreNormalizedWithPrefix() throws Exception {
+        File tmp = File.createTempFile("geo-config-asn", ".yml");
+        Files.writeString(tmp.toPath(), "configVersion: " + GeoConfigConstants.CURRENT_VERSION
+            + "\nasnMode: BLOCKLIST\nasns: [15169, \"as13335\"]\n", StandardCharsets.UTF_8);
+        GeoConfig config = ConfigLoader.load(tmp);
+        assertEquals(java.util.List.of("AS15169", "AS13335"), config.asns);
+        tmp.delete();
+    }
+
+    @Test
+    void validateWarnsAboutInvalidOwnHostEntries() {
+        GeoConfig config = new GeoConfig();
+        config.blockOwnHostConnections = true;
+        config.ownHostIps = java.util.List.of("not-an-ip");
+        assertTrue(ConfigLoader.validate(config).stream()
+            .anyMatch(w -> w.contains("ownHostIps entry")));
+
+        config.ownHostIps = java.util.List.of("198.51.100.0/24");
+        assertTrue(ConfigLoader.validate(config).stream()
+            .noneMatch(w -> w.contains("ownHostIps entry")));
+
+        config.ownHostIps = java.util.List.of();
+        assertTrue(ConfigLoader.validate(config).stream()
+            .anyMatch(w -> w.contains("behind NAT")));
+    }
+
+    @Test
+    void generatedDefaultConfigDocumentsOwnHostBlocking() throws Exception {
+        File tmp = File.createTempFile("geo-config-ownhost", ".yml");
+        tmp.delete();
+        GeoConfig config = ConfigLoader.load(tmp);
+        assertFalse(config.blockOwnHostConnections);
+        String generated = Files.readString(tmp.toPath(), StandardCharsets.UTF_8);
+        assertTrue(generated.contains("blockOwnHostConnections: false"));
+        assertTrue(generated.contains("ownHostIps: []"));
+        tmp.delete();
+    }
+
+    @Test
+    void generatedDefaultConfigDocumentsEventsAndLogging() throws Exception {
+        File tmp = File.createTempFile("geo-config-events", ".yml");
+        tmp.delete();
+        ConfigLoader.load(tmp);
+        String generated = Files.readString(tmp.toPath(), StandardCharsets.UTF_8);
+        assertTrue(generated.contains("events:"));
+        assertTrue(generated.contains("Christmas"));
+        assertTrue(generated.contains("recentDecisions: 100"));
+        tmp.delete();
+    }
 }

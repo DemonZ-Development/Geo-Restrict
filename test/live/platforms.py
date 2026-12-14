@@ -145,7 +145,7 @@ class Runtime:
         return self.client_connection(options)
 
     def client_connection(self, options):
-        if self.version not in ['26.2','26.3']:
+        if self.version not in ['26.2','26.3','26.4']:
             if getattr(self,'protocol_client',None) is None:self.protocol_client=ClientPool(self.directory)
             return self.protocol_client.connect(options)
         client='raw-client.cjs'

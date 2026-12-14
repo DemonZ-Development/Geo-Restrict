@@ -19,6 +19,7 @@ import zip.linuxaddict.georestrict.GeoCache;
 import zip.linuxaddict.georestrict.GeoConfig;
 import zip.linuxaddict.georestrict.GeoRestrictService;
 import zip.linuxaddict.georestrict.PluginInfo;
+import zip.linuxaddict.georestrict.StartupMessages;
 import zip.linuxaddict.georestrict.UpdateChecker;
 import zip.linuxaddict.georestrict.api.GeoRestrictAPI;
 
@@ -28,6 +29,8 @@ public final class ServerRuntime {
     private static volatile Path configDirectory = Path.of("config");
     private final Object server;
     private final Logger logger = LoggerFactory.getLogger("GeoRestrict");
+    private final Path directory;
+    private final AtomicBoolean startupBannerShown = new AtomicBoolean();
     private final File configFile;
     private final GeoCache cache;
     private final GeoRestrictService service;
@@ -46,7 +49,7 @@ public final class ServerRuntime {
     private ServerRuntime(Object server) {
         this.server = server;
         if (!(server instanceof Executor)) throw new IllegalStateException("Minecraft server must provide its main-thread executor");
-        Path directory = configDirectory.resolve("georestrict");
+        directory = configDirectory.resolve("georestrict");
         try { Files.createDirectories(directory); }
         catch (java.io.IOException error) { throw new IllegalStateException("Cannot create GeoRestrict config directory", error); }
         configFile = directory.resolve("config.yml").toFile();
@@ -65,7 +68,8 @@ public final class ServerRuntime {
         maintenance.scheduleAtFixedRate(this::maintain, 1, 2, TimeUnit.SECONDS);
         maintenance.scheduleAtFixedRate(() -> cache.purgeExpired(config().cacheTtlDays), 5, 600, TimeUnit.SECONDS);
         if (config.updateCheck) {
-            UpdateChecker checker = new UpdateChecker(PluginInfo.VERSION, PluginInfo.MODRINTH_PROJECT);
+            UpdateChecker checker = new UpdateChecker(PluginInfo.VERSION, PluginInfo.MODRINTH_PROJECT,
+                loader.toLowerCase(java.util.Locale.ROOT), null, config.updateSource);
             maintenance.scheduleAtFixedRate(() -> checker.checkForUpdate().thenAccept(latest -> {
                 if (latest != null) logger.info("Update available: {}", latest);
             }), 5, 21_600, TimeUnit.SECONDS);
@@ -120,8 +124,14 @@ public final class ServerRuntime {
         if (closed.get()) return;
         try {
             if (configFile.lastModified() != modified) {
-                applyConfig(ConfigLoader.load(configFile));
-                logger.info("GeoRestrict config changed, reloaded.");
+                modified = configFile.lastModified();
+                ConfigLoader.LoadResult loaded = ConfigLoader.tryLoad(configFile);
+                if (!loaded.parseOk) {
+                    logger.error("GeoRestrict config reload refused ({}); keeping current settings. Fix config.yml.", loaded.error);
+                } else {
+                    applyConfig(loaded.config);
+                    logger.info("GeoRestrict config changed, reloaded.");
+                }
             }
             ((Executor) server).execute(() -> {
                 if (closed.get()) return;
@@ -130,6 +140,10 @@ public final class ServerRuntime {
                     NativeCommands.register(server, this, dispatcher);
                     registeredDispatcher = dispatcher;
                     logger.info("GeoRestrict native commands registered.");
+                    if (startupBannerShown.compareAndSet(false, true)) {
+                        StartupMessages.build(config(), directory.toFile(), java.time.LocalDate.now())
+                            .forEach(logger::info);
+                    }
                 }
             });
         } catch (RuntimeException error) {

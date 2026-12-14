@@ -35,12 +35,37 @@ public final class ConfigLoader {
 
     private ConfigLoader() {}
 
+    public static final class LoadResult {
+        public final GeoConfig config;
+        public final boolean parseOk;
+        public final String error;
+        public final List<String> warnings;
+
+        public LoadResult(GeoConfig config, boolean parseOk, String error, List<String> warnings) {
+            this.config = config;
+            this.parseOk = parseOk;
+            this.error = error;
+            this.warnings = warnings == null ? List.of() : List.copyOf(warnings);
+        }
+    }
+
     public static GeoConfig load(File file) {
+        LoadResult result = tryLoad(file);
+        if (!result.parseOk) {
+            System.err.println("[GeoRestrict] Failed to read " + file + ": " + result.error);
+            System.err.println("[GeoRestrict] Falling back to defaults. Check the file for syntax errors.");
+        }
+        return result.config;
+    }
+
+    public static LoadResult tryLoad(File file) {
         if (!file.exists()) {
             saveDefault(file);
         }
 
         GeoConfig config;
+        boolean parseOk = true;
+        String error = null;
         try {
             String content = Files.readString(file.toPath(), StandardCharsets.UTF_8);
             String sanitized = RETIRED_DIRECT_FALLBACK.matcher(content).replaceAll("");
@@ -54,9 +79,8 @@ public final class ConfigLoader {
             yaml.setBeanAccess(BeanAccess.FIELD);
             config = yaml.load(sanitized);
         } catch (Exception e) {
-            System.err.println("[GeoRestrict] Failed to read " + file
-                + " (" + e.getClass().getSimpleName() + "): " + e.getMessage());
-            System.err.println("[GeoRestrict] Falling back to defaults. Check the file for syntax errors.");
+            parseOk = false;
+            error = e.getClass().getSimpleName() + ": " + e.getMessage();
             config = new GeoConfig();
         }
         if (config == null) {
@@ -64,8 +88,72 @@ public final class ConfigLoader {
         }
 
         normalize(config);
-        ensureMigrated(file, config);
-        return config;
+        if (parseOk) {
+            ensureMigrated(file, config);
+        }
+        return new LoadResult(config, parseOk, error, validate(config));
+    }
+
+    public static List<String> validate(GeoConfig c) {
+        List<String> warnings = new ArrayList<>();
+        if (c == null) return warnings;
+
+        java.util.Set<String> isoCountries = new java.util.HashSet<>(
+            java.util.Arrays.asList(Locale.getISOCountries()));
+        if (c.countryMode == GeoConfig.RestrictionMode.ALLOWLIST
+            && (c.countries == null || c.countries.isEmpty())) {
+            warnings.add("countryMode is ALLOWLIST but countries is empty: every player will be blocked. Add country codes or switch to BLOCKLIST.");
+        }
+        if (c.countryMode != GeoConfig.RestrictionMode.DISABLED && c.countries != null) {
+            for (String code : c.countries) {
+                if (!"LOCAL".equals(code) && !isoCountries.contains(code)) {
+                    warnings.add("Unrecognized country code \"" + code + "\" (use a two-letter ISO code such as US, or LOCAL).");
+                    break;
+                }
+            }
+        }
+        if (c.asnMode != GeoConfig.RestrictionMode.DISABLED && c.asns != null) {
+            for (String asn : c.asns) {
+                if (!asn.matches("AS\\d+")) {
+                    warnings.add("Unrecognized ASN \"" + asn + "\" (use a format like AS15169).");
+                    break;
+                }
+            }
+        }
+        if (c.gatewayUrl != null && c.gatewayUrl.startsWith("http://")) {
+            warnings.add("gatewayUrl uses http://: player IPs are sent unencrypted. Use the default https:// gateway unless you operate your own.");
+        }
+        if (c.discord != null) {
+            boolean anyLogging = c.discord.logAllowed || c.discord.logDenied;
+            if (anyLogging && (c.discord.webhook == null || c.discord.webhook.isBlank())) {
+                warnings.add("Discord logging is on but discord.webhook is empty: no notifications will be sent. Run /georestrict testdiscord after setting it.");
+            } else if (c.discord.webhook != null && !c.discord.webhook.isBlank()
+                && !c.discord.webhook.startsWith("https://discord.com/api/webhooks/")) {
+                warnings.add("discord.webhook does not look like a Discord webhook URL. Run /georestrict testdiscord to verify it.");
+            }
+        }
+        if (c.blockLocalConnections) {
+            warnings.add("blockLocalConnections is on: enable this only on the public-facing proxy/server, or with trusted player-IP forwarding, so real players behind a local proxy are not blocked.");
+        }
+        if (c.ownHostIps != null) {
+            for (String entry : c.ownHostIps) {
+                if (!NetworkUtils.isValidIpOrCidr(entry)) {
+                    warnings.add("Unrecognized ownHostIps entry \"" + entry + "\" (use an IP like 203.0.113.10 or a CIDR like 198.51.100.0/24).");
+                    break;
+                }
+            }
+        }
+        if (c.blockOwnHostConnections && (c.ownHostIps == null || c.ownHostIps.isEmpty())) {
+            warnings.add("blockOwnHostConnections relies on auto-detected interface IPs. If this server is behind NAT, add its public IP to ownHostIps so same-host connections are recognized.");
+        }
+        if (c.updateSource != null && !c.updateSource.equals("auto")
+            && !c.updateSource.equals("demonz") && !c.updateSource.equals("modrinth")) {
+            warnings.add("Unrecognized updateSource \"" + c.updateSource + "\" (use auto, demonz or modrinth).");
+        }
+        if (c.vpnCheckEnabled && (c.vpnKeywords == null || c.vpnKeywords.isEmpty())) {
+            warnings.add("vpnCheckEnabled is true but vpnKeywords is empty. Provider VPN/hosting/proxy flags still apply.");
+        }
+        return warnings;
     }
 
     private static void normalize(GeoConfig c) {
@@ -80,6 +168,10 @@ public final class ConfigLoader {
             c.gatewayUrl = "https://" + c.gatewayUrl;
         }
         c.gatewayToken = c.gatewayToken == null ? "" : c.gatewayToken.trim();
+        c.updateSource = c.updateSource == null ? "auto" : c.updateSource.trim().toLowerCase(Locale.ROOT);
+        if (!c.updateSource.equals("auto") && !c.updateSource.equals("demonz") && !c.updateSource.equals("modrinth")) {
+            c.updateSource = "auto";
+        }
 
         if (c.countryMode == null) c.countryMode = GeoConfig.RestrictionMode.BLOCKLIST;
         if (c.asnMode == null) c.asnMode = GeoConfig.RestrictionMode.DISABLED;
@@ -88,14 +180,22 @@ public final class ConfigLoader {
         }
 
         c.countries = normalizeList(c.countries, true);
-        c.asns = normalizeList(c.asns, true);
+        c.asns = normalizeAsns(c.asns);
         c.vpnKeywords = normalizeList(c.vpnKeywords, false);
+
+        if (c.logging == null) c.logging = new GeoConfig.LoggingSettings();
+        c.logging.recentDecisions = clamp(c.logging.recentDecisions, 0, 1000);
+
+        if (c.events == null) c.events = new GeoConfig.EventsSettings();
+        c.events.countdownDays = clamp(c.events.countdownDays, 0, 366);
 
         if (isBlank(c.kickMessageCountry)) c.kickMessageCountry = "Your country is not allowed on this server.";
         if (isBlank(c.kickMessageAsn)) c.kickMessageAsn = "Your ISP/ASN is not allowed on this server.";
         if (isBlank(c.kickMessageVpn)) c.kickMessageVpn = "VPN or proxy connections are not allowed.";
         if (isBlank(c.kickMessageLookupFailure)) c.kickMessageLookupFailure = "Geo verification is temporarily unavailable.";
         if (isBlank(c.kickMessageLocalConnection)) c.kickMessageLocalConnection = new GeoConfig().kickMessageLocalConnection;
+        if (isBlank(c.kickMessageOwnHostConnection)) c.kickMessageOwnHostConnection = new GeoConfig().kickMessageOwnHostConnection;
+        c.ownHostIps = normalizeList(c.ownHostIps, false);
 
         if (c.floodgate == null) c.floodgate = new GeoConfig.FloodgateSettings();
 
@@ -220,6 +320,19 @@ public final class ConfigLoader {
         } finally {
             Files.deleteIfExists(temp);
         }
+    }
+
+    private static List<String> normalizeAsns(List<String> values) {
+        List<String> out = new ArrayList<>();
+        if (values == null) return out;
+        for (String v : values) {
+            if (v == null) continue;
+            String t = v.trim().toUpperCase(Locale.ROOT);
+            if (t.isEmpty()) continue;
+            if (t.matches("\\d+")) t = "AS" + t;
+            out.add(t);
+        }
+        return out;
     }
 
     private static List<String> normalizeList(List<String> values, boolean uppercase) {

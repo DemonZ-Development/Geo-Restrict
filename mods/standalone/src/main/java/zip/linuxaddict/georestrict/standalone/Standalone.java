@@ -43,13 +43,26 @@ public final class Standalone implements AutoCloseable {
         maintenance.scheduleAtFixedRate(() -> {
             try {
                 if (config.toFile().lastModified() != modified) {
-                    service.setConfig(ConfigLoader.load(config.toFile()));
                     modified = config.toFile().lastModified();
-                    log.info("GeoRestrict config changed, reloaded.");
+                    ConfigLoader.LoadResult loaded = ConfigLoader.tryLoad(config.toFile());
+                    if (!loaded.parseOk) {
+                        log.error("GeoRestrict config reload refused ({}); keeping current settings. Fix config.yml.", loaded.error);
+                    } else {
+                        service.setConfig(loaded.config);
+                        log.info("GeoRestrict config changed, reloaded.");
+                    }
                 }
                 cache.purgeExpired(service.getConfig().cacheTtlDays);
             } catch (RuntimeException error) { log.error("Config/cache maintenance failed", error); }
         }, 2, 2, TimeUnit.SECONDS);
+        GeoConfig initialSettings = service.getConfig();
+        if (initialSettings.updateCheck) {
+            UpdateChecker checker = new UpdateChecker(PluginInfo.VERSION, PluginInfo.MODRINTH_PROJECT,
+                "standalone", null, initialSettings.updateSource);
+            maintenance.scheduleAtFixedRate(() -> checker.checkForUpdate().thenAccept(latest -> {
+                if (latest != null) log.info("Update available: {}", latest);
+            }), 5, 6, TimeUnit.HOURS);
+        }
     }
 
     public static void main(String[] arguments) throws Exception {
@@ -65,6 +78,11 @@ public final class Standalone implements AutoCloseable {
         if (arguments[0].equals("admission")) runtime.admission(arguments.length > 2 ? Integer.parseInt(arguments[2]) : 27651);
         else runtime.gateway(arguments.length > 2 ? Integer.parseInt(arguments[2]) : 25565,
             arguments.length > 3 ? arguments[3] : "127.0.0.1", arguments.length > 4 ? Integer.parseInt(arguments[4]) : 25566);
+    }
+
+    private void printStartupMessages() {
+        StartupMessages.build(service.getConfig(), directory.toFile(), java.time.LocalDate.now())
+            .forEach(log::info);
     }
 
     private GeoRestrictService.CheckResult check(String ip, String name, UUID uuid, boolean bypass) {
@@ -116,6 +134,7 @@ public final class Standalone implements AutoCloseable {
             } catch (IOException error) { log.debug("Admission client disconnected", error); }
         });
         http.start();log.info("GeoRestrict admission bridge v{} listening on loopback:{}", PluginInfo.VERSION, port);
+        printStartupMessages();
     }
 
     private static boolean literal(String ip) {
@@ -144,6 +163,7 @@ public final class Standalone implements AutoCloseable {
         InetSocketAddress backend = new InetSocketAddress(backendHost, backendPort);
         listener = new ServerSocket();listener.bind(new InetSocketAddress(System.getProperty("georestrict.bind", "127.0.0.1"), port));
         log.info("GeoRestrict edge gateway v{} listening on {}; backend {}", PluginInfo.VERSION, listener.getLocalSocketAddress(), backend);
+        printStartupMessages();
         while (!closed) {
             Socket socket = listener.accept();sockets.add(socket);
             try { clients.execute(() -> route(socket, backend)); }

@@ -17,12 +17,15 @@ public class GeoConfig {
     public int configVersion = GeoConfigConstants.CURRENT_VERSION;
     public int cacheTtlDays = 30;
     public boolean updateCheck = true;
+    public String updateSource = "auto";
     public int connectionTimeoutMs = 3000;
     public int lookupThreads = 4;
     public String gatewayUrl = GeoConfigConstants.DEFAULT_GATEWAY_URL;
     public String gatewayToken = "";
     public boolean blockOnLookupFailure = true;
     public boolean blockLocalConnections = false;
+    public boolean blockOwnHostConnections = false;
+    public List<String> ownHostIps = Arrays.asList();
     public int maxCacheEntries = 100_000;
 
     public RestrictionMode countryMode = RestrictionMode.BLOCKLIST;
@@ -39,9 +42,25 @@ public class GeoConfig {
     public String kickMessageVpn = "VPN or proxy connections are not allowed.";
     public String kickMessageLookupFailure = "Geo verification is temporarily unavailable. Please try again later.";
     public String kickMessageLocalConnection = "Local network connections are not allowed on this server.";
+    public String kickMessageOwnHostConnection = "Connections from this server's own host are not allowed.";
 
     public FloodgateSettings floodgate = new FloodgateSettings();
     public DiscordSettings discord = new DiscordSettings();
+    public LoggingSettings logging = new LoggingSettings();
+    public EventsSettings events = new EventsSettings();
+
+    public static class LoggingSettings {
+        public int recentDecisions = 100;
+    }
+
+    public static class EventsSettings {
+        public boolean enabled = true;
+        public boolean consoleCountdown = true;
+        public boolean consoleWish = true;
+        public boolean joinWish = true;
+        public boolean wishAdminsOnly = true;
+        public int countdownDays = 30;
+    }
 
     public static class FloodgateSettings {
         public boolean enabled = true;

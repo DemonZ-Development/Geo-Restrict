@@ -1,6 +1,6 @@
 name: GeoRestrict
 main: zip.linuxaddict.georestrict.bukkit.GeoRestrictBukkitPlugin
-version: 2.1.0
+version: 2.2.0
 api-version: '1.16'
 folia-supported: true
 softdepend: [Geyser-Spigot, floodgate]
@@ -12,7 +12,7 @@ website: https://demonz.org/
 commands:
   georestrict:
     description: Main GeoRestrict command
-    usage: /georestrict <check|purgecache|cachestats|reload>
+    usage: /georestrict <check|stats|recent|validate|testdiscord|setup|help|purgecache|cachestats|reload>
     permission: georestrict.admin
 permissions:
   georestrict.admin:

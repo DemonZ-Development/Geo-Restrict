@@ -21,7 +21,7 @@ export default {
       const cacheTtlSeconds = getNumber(env.CACHE_TTL_SECONDS, 86400, 0, 604800);
       return json({
         ok: true,
-        version: env.GATEWAY_VERSION || '2.1.0',
+        version: env.GATEWAY_VERSION || '2.2.0',
         vpsConfigured: Boolean(String(env.VPS_GATEWAY_URL || '').trim()),
         providers: getProviderOrder(env),
         fallback: 'vps-local-mmdb',
@@ -122,7 +122,7 @@ async function buildStatusReport(env) {
     label: 'Worker gateway',
     status: 'up',
     critical: true,
-    detail: { version: env.GATEWAY_VERSION || '2.1.0' },
+    detail: { version: env.GATEWAY_VERSION || '2.2.0' },
   }];
 
   for (const provider of getProviderOrder(env)) {
@@ -139,7 +139,7 @@ async function buildStatusReport(env) {
   return {
     ok: true,
     scope: 'status',
-    version: env.GATEWAY_VERSION || '2.1.0',
+    version: env.GATEWAY_VERSION || '2.2.0',
     generatedAt: new Date().toISOString(),
     overall,
     summary: overall === 'operational' ? 'All systems operational'
@@ -509,7 +509,7 @@ async function fetchWithTimeout(url, env) {
   try {
     return await fetch(url, {
       signal: controller.signal,
-      headers: { 'User-Agent': 'GeoRestrict-Gateway/' + (env.GATEWAY_VERSION || '2.1.0') },
+      headers: { 'User-Agent': 'GeoRestrict-Gateway/' + (env.GATEWAY_VERSION || '2.2.0') },
     });
   } finally {
     clearTimeout(timer);

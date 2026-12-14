@@ -20,25 +20,25 @@ One shaded Java 17+ JAR with native integration across:
 
 ### 2. Multi-Loader Modded Servers (Dedicated Mod JARs)
 Native server-side mod adapters sharing the core rule engine and developer API:
-- **Fabric** (`georestrict-fabric-2.1.0.jar`)
-- **Forge** (`georestrict-forge-2.1.0.jar`)
-- **NeoForge** (`georestrict-neoforge-2.1.0.jar`)
-- **Sponge** (`georestrict-sponge-2.1.0.jar`)
-- **Geyser Standalone** (`georestrict-geyser-2.1.0.jar`)
+- **Fabric** (`georestrict-fabric-2.2.0.jar`)
+- **Forge** (`georestrict-forge-2.2.0.jar`)
+- **NeoForge** (`georestrict-neoforge-2.2.0.jar`)
+- **Sponge** (`georestrict-sponge-2.2.0.jar`)
+- **Geyser Standalone** (`georestrict-geyser-2.2.0.jar`)
 
 ### 3. Native Pumpkin WASI Plugin (Rust / WebAssembly)
-- Self-contained WASI component (`georestrict-pumpkin-2.1.0.wasm`) compiled for the high-performance Rust server **Pumpkin**.
+- Self-contained WASI component (`georestrict-pumpkin-2.2.0.wasm`) compiled for the high-performance Rust server **Pumpkin**.
 - Native Java and Bedrock connection admission.
 - Zero Java bridge required; executes directly inside the Pumpkin WASI runtime with local disk caching and native commands.
 
 ### 4. Standalone Network Daemon & Reverse Proxy Gate
-- Headless runner (`georestrict-standalone-2.1.0.jar`) for generic networks, TCP proxies, or sidecars.
+- Headless runner (`georestrict-standalone-2.2.0.jar`) for generic networks, TCP proxies, or sidecars.
 - Run access evaluation and IP inspection outside of any game server process.
 - Integrates with reverse proxies and auth filters.
 
 ### 5. Edge & Fallback Infrastructure
 - **Cloudflare Worker Gateway**: Multi-provider edge router with 24-hour edge cache, latency-based provider failover (IPinfo, IP-API Pro), and token authentication.
-- **Self-Hosted VPS Gateway (Docker / Node 22)**: Completely offline local MMDB fallback server using monthly DB-IP Lite Country and ASN databases under CC BY 4.0.
+- **Self-Hosted Gateway on your own machine (Docker / Node 22)**: Completely offline local MMDB fallback server using monthly DB-IP Lite Country and ASN databases under CC BY 4.0.
 
 ---
 
@@ -57,17 +57,17 @@ Native server-side mod adapters sharing the core rule engine and developer API:
 ## Quick Start
 
 ### Minecraft / Proxy
-1. Download `georestrict-2.1.0.jar` (or your loader's dedicated mod jar).
+1. Download `georestrict-2.2.0.jar` (or your loader's dedicated mod jar).
 2. Drop it into `plugins/` or `mods/` and restart the server.
 3. Configure `plugins/GeoRestrict/config.yml` and reload with `/georestrict reload`.
 
 ### Pumpkin (Rust)
-1. Download `georestrict-pumpkin-2.1.0.wasm`.
+1. Download `georestrict-pumpkin-2.2.0.wasm`.
 2. Place it in `plugins/` and start Pumpkin.
 
 ### Standalone Daemon
 ```bash
-java -jar georestrict-standalone-2.1.0.jar --config config.yml
+java -jar georestrict-standalone-2.2.0.jar --config config.yml
 ```
 
 ---

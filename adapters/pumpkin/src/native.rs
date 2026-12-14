@@ -1,6 +1,8 @@
 use crate::{
     http,
-    policy::{Config, Decision, Geo},
+    policy::{
+        Config, Decision, Geo, parse_demonz_latest, parse_modrinth_latest, pick_update_candidate,
+    },
 };
 use pumpkin_plugin_api::{
     Context, Plugin, PluginMetadata, Server,
@@ -9,7 +11,7 @@ use pumpkin_plugin_api::{
         StringType,
     },
     commands::CommandHandler,
-    events::{AsyncPlayerPreLoginEvent, EventData, EventHandler, EventPriority, PlayerLoginEvent},
+    events::{AsyncPlayerPreLoginEvent, EventHandler, EventPriority, EventRef, PlayerLoginEvent},
     permissions, register_plugin,
     text::TextComponent,
 };
@@ -43,6 +45,36 @@ fn path(name: &str) -> Result<PathBuf, String> {
 }
 fn settings() -> Result<Config, String> {
     Config::load(&path("config.yml")?)
+}
+fn fetch_latest_update(config: &Config) -> Option<String> {
+    let timeout = config.connection_timeout_ms.min(3000);
+    let mode = config.update_source.as_str();
+    let mut demonz_latest = None;
+    if mode == "auto" || mode == "demonz" {
+        for base in [
+            "https://demonz.org",
+            "https://dzd-api.demonzdevelopment.workers.dev",
+        ] {
+            let url = format!(
+                "{base}/api/projects/georestrict/updates?current_version={}&platform=pumpkin&channel=stable",
+                env!("CARGO_PKG_VERSION")
+            );
+            if let Ok((200, bytes)) = http::request(Method::Get, &url, "", &[], timeout) {
+                demonz_latest = parse_demonz_latest(&String::from_utf8_lossy(&bytes));
+                if demonz_latest.is_some() {
+                    break;
+                }
+            }
+        }
+    }
+    let mut modrinth_latest = None;
+    if mode == "auto" || mode == "modrinth" {
+        let url = "https://api.modrinth.com/v2/project/georestrict/version?loaders=%5B%22pumpkin%22%5D";
+        if let Ok((200, bytes)) = http::request(Method::Get, url, "", &[], timeout) {
+            modrinth_latest = parse_modrinth_latest(&String::from_utf8_lossy(&bytes));
+        }
+    }
+    pick_update_candidate(demonz_latest, modrinth_latest, env!("CARGO_PKG_VERSION"))
 }
 fn persist(entries: &BTreeMap<String, Entry>) -> Result<(), String> {
     let target = path("cache.json")?;
@@ -216,13 +248,12 @@ fn webhook(config: &Config, result: &Decision, name: &str, ip: &str) {
 }
 struct PreLogin;
 impl EventHandler<AsyncPlayerPreLoginEvent> for PreLogin {
-    fn handle(
-        &self,
-        server: Server,
-        mut event: EventData<AsyncPlayerPreLoginEvent>,
-    ) -> EventData<AsyncPlayerPreLoginEvent> {
+    async fn handle(&self, server: Server, event_ref: EventRef<'_, AsyncPlayerPreLoginEvent>) {
+        let Ok(mut event) = event_ref.get() else {
+            return;
+        };
         if event.cancelled {
-            return event;
+            return;
         }
         let bypass = pumpkin_plugin_api::uuid::parse(&event.player_uuid)
             .is_some_and(|uuid| server.get_op_manager().is_op(uuid));
@@ -238,19 +269,18 @@ impl EventHandler<AsyncPlayerPreLoginEvent> for PreLogin {
             event.cancelled = true;
             event.kick_message =
                 TextComponent::text(result.reason.as_deref().unwrap_or("Connection denied."));
+            let _ = event_ref.set(event);
         }
-        event
     }
 }
 struct Login;
 impl EventHandler<PlayerLoginEvent> for Login {
-    fn handle(
-        &self,
-        server: Server,
-        mut event: EventData<PlayerLoginEvent>,
-    ) -> EventData<PlayerLoginEvent> {
+    async fn handle(&self, server: Server, event_ref: EventRef<'_, PlayerLoginEvent>) {
+        let Ok(mut event) = event_ref.get() else {
+            return;
+        };
         if event.cancelled || event.player.as_bedrock().is_none() {
-            return event;
+            return;
         }
         let uuid = event.player.get_id();
         let ip = crate::policy::transport_ip(&event.player.get_ip());
@@ -272,13 +302,13 @@ impl EventHandler<PlayerLoginEvent> for Login {
             event.cancelled = true;
             event.kick_message =
                 TextComponent::text(result.reason.as_deref().unwrap_or("Connection denied."));
+            let _ = event_ref.set(event);
         }
-        event
     }
 }
 struct Admin(&'static str);
 impl CommandHandler for Admin {
-    fn handle(
+    async fn handle(
         &self,
         sender: CommandSender,
         _server: Server,
@@ -348,20 +378,34 @@ impl Plugin for GeoRestrict {
             ],
         }
     }
-    fn on_load(&self, context: Context) -> pumpkin_plugin_api::Result<()> {
+    async fn on_load(&self, context: Context) -> pumpkin_plugin_api::Result<()> {
         DATA.set(PathBuf::from(context.get_data_folder()))
             .map_err(|_| "GeoRestrict initialized twice")?;
         let config = path("config.yml")?;
         if !config.exists() {
             let yaml = serde_yaml_ng::to_string(&Config::default())
                 .map_err(|_| "Cannot encode default config")?;
-            std::fs::write(&config,format!("# GeoRestrict 2.1.0 — native Pumpkin plugin. No Java bridge required.\n# Local blocking is opt-in. Enforce it where real player addresses are visible.\n{yaml}{}", include_str!("discord-defaults.yml"))).map_err(|_| "Cannot create config.yml")?;
+            std::fs::write(&config,format!("# GeoRestrict 2.2.0 — native Pumpkin plugin. No Java bridge required.\n# Local blocking is opt-in. Enforce it where real player addresses are visible.\n{yaml}{}", include_str!("discord-defaults.yml"))).map_err(|_| "Cannot create config.yml")?;
         }
-        if let Err(error) = settings() {
-            eprintln!("GeoRestrict configuration error: {error}");
+        match settings() {
+            Ok(config) => {
+                if config.update_check {
+                    if let Some(latest) = fetch_latest_update(&config) {
+                        eprintln!(
+                            "GeoRestrict update available: {latest} (current {})",
+                            env!("CARGO_PKG_VERSION")
+                        );
+                    }
+                }
+            }
+            Err(error) => eprintln!("GeoRestrict configuration error: {error}"),
         }
-        context.register_event_handler(PreLogin, EventPriority::Highest, true)?;
-        context.register_event_handler(Login, EventPriority::Highest, true)?;
+        context.register_event_handler::<AsyncPlayerPreLoginEvent, _>(
+            PreLogin,
+            EventPriority::Highest,
+            true,
+        );
+        context.register_event_handler::<PlayerLoginEvent, _>(Login, EventPriority::Highest, true);
         let command = Command::new(
             &["georestrict".into(), "gr".into()],
             "GeoRestrict admission controls",
@@ -387,8 +431,13 @@ impl Plugin for GeoRestrict {
             ),
             children: vec![],
         })?;
-        context.register_command(command, "georestrict:admin");
-        eprintln!("GeoRestrict native admission enabled (2.1.0)");
+        context
+            .register_command(command, "georestrict:admin".to_string())
+            .await;
+        eprintln!(
+            "GeoRestrict native admission enabled ({})",
+            env!("CARGO_PKG_VERSION")
+        );
         Ok(())
     }
 }

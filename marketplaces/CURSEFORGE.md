@@ -22,7 +22,7 @@ High-performance, affordable hosting for your Minecraft server. Premium hardware
 - Clear behavior when the lookup service is temporarily unavailable
 - Commands for lookup checks, cache management and reloads
 
-One universal v2.1.0 jar supports Bukkit, Spigot, Paper, Purpur, Folia, BungeeCord, Waterfall and Velocity, alongside dedicated mod jars for Fabric, Forge, NeoForge, and Sponge. GeoRestrict targets Java 17 bytecode, while the server itself may require a newer Java runtime.
+One universal v2.2.0 jar supports Bukkit, Spigot, Paper, Purpur, Folia, BungeeCord, Waterfall and Velocity, alongside dedicated mod jars for Fabric, Forge, NeoForge, and Sponge. GeoRestrict targets Java 17 bytecode, while the server itself may require a newer Java runtime.
 
 ## First setup
 

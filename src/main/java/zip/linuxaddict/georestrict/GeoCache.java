@@ -37,6 +37,8 @@ public class GeoCache {
     private final Logger logger;
     private final Object ioLock = new Object();
     private final AtomicBoolean savePending = new AtomicBoolean(false);
+    private final java.util.concurrent.atomic.AtomicLong hits = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong misses = new java.util.concurrent.atomic.AtomicLong();
     private final ScheduledExecutorService saveScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "GeoRestrict-CacheSave");
         t.setDaemon(true);
@@ -92,12 +94,17 @@ public class GeoCache {
 
     public GeoResponse get(String ip, int ttlDays) {
         CacheEntry entry = cache.get(ip);
-        if (entry == null) return null;
+        if (entry == null) {
+            misses.incrementAndGet();
+            return null;
+        }
         long ttlMs = Math.max(1, ttlDays) * 24L * 60 * 60 * 1000;
         if (System.currentTimeMillis() - entry.timestamp > ttlMs) {
             cache.remove(ip, entry);
+            misses.incrementAndGet();
             return null;
         }
+        hits.incrementAndGet();
         return entry.data;
     }
 
@@ -138,8 +145,23 @@ public class GeoCache {
         return new CacheStats(
             cache.size(),
             cacheFile.exists() ? cacheFile.length() : 0,
-            oldest == Long.MAX_VALUE ? 0 : oldest
+            oldest == Long.MAX_VALUE ? 0 : oldest,
+            hits.get(),
+            misses.get()
         );
+    }
+
+    public long getHits() {
+        return hits.get();
+    }
+
+    public long getMisses() {
+        return misses.get();
+    }
+
+    public void resetStats() {
+        hits.set(0);
+        misses.set(0);
     }
 
     private void evictOldest(int target) {
@@ -189,11 +211,25 @@ public class GeoCache {
         public final int entryCount;
         public final long fileSizeBytes;
         public final long oldestEntryTimestamp;
+        public final long hits;
+        public final long misses;
 
         public CacheStats(int entryCount, long fileSizeBytes, long oldestEntryTimestamp) {
+            this(entryCount, fileSizeBytes, oldestEntryTimestamp, 0, 0);
+        }
+
+        public CacheStats(int entryCount, long fileSizeBytes, long oldestEntryTimestamp,
+                          long hits, long misses) {
             this.entryCount = entryCount;
             this.fileSizeBytes = fileSizeBytes;
             this.oldestEntryTimestamp = oldestEntryTimestamp;
+            this.hits = hits;
+            this.misses = misses;
+        }
+
+        public double hitRatePercent() {
+            long total = hits + misses;
+            return total <= 0 ? 0.0 : hits * 100.0 / total;
         }
     }
 }

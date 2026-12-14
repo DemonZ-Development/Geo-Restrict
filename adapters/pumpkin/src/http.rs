@@ -18,7 +18,7 @@ pub fn request(
     headers
         .set(
             &"user-agent".to_string(),
-            &[b"GeoRestrict/2.1.0 (Pumpkin)".to_vec()],
+            &[b"GeoRestrict/2.2.0 (Pumpkin)".to_vec()],
         )
         .map_err(|_| "Invalid header")?;
     headers

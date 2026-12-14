@@ -66,7 +66,7 @@ def inventory():
         if release['type']=='release':releases.append(release)
         if release['id']=='1.20':break
     releases.reverse()
-    if releases[-1]['id']!='26.3':raise RuntimeError('Refresh the requested upper bound explicitly')
+    if releases[-1]['id']!='26.4':raise RuntimeError('Refresh the requested upper bound explicitly')
     fabric=metadata('fabric-loaders.json','https://meta.fabricmc.net/v2/versions/loader')[0]['version']
     installer=metadata('fabric-installers.json','https://meta.fabricmc.net/v2/versions/installer')[0]['version']
     forge=versions('forge-versions.xml','https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml')
@@ -169,7 +169,7 @@ def persist(case, fields):
 
 
 def wire_definitions(mc):
-    if mc not in ['26.2','26.3']:return
+    if mc not in ['26.2','26.3','26.4']:return
     info=json.loads((EVIDENCE/('minecraft-'+mc+'.json')).read_text())
     download=info['downloads']['server']
     jar=fetch(download['url'],DOWNLOADS/('vanilla-'+mc+'.jar'))

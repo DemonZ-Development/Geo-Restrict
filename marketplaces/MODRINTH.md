@@ -29,7 +29,7 @@ High-performance, affordable hosting for your Minecraft server. Premium hardware
 
 ## Start small
 
-1. Put `georestrict-2.1.0.jar` (or your loader's dedicated mod jar) in `plugins/` or `mods/`.
+1. Put `georestrict-2.2.0.jar` (or your loader's dedicated mod jar) in `plugins/` or `mods/`.
 2. Restart once to create the configuration file.
 3. Pick `BLOCKLIST` or `ALLOWLIST` and add two letter country codes.
 4. Run `/georestrict reload`.

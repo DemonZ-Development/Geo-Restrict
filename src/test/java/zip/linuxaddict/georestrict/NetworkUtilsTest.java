@@ -87,4 +87,31 @@ class NetworkUtilsTest {
         assertTrue(NetworkUtils.isValidPublicIp("8.8.8.8"));
         assertTrue(NetworkUtils.isValidPublicIp("2606:4700:4700::1111"));
     }
+
+    @Test
+    void matchesSingleIpAndCidrEntries() {
+        assertTrue(NetworkUtils.matchesIpOrCidr("203.0.113.10", "203.0.113.10"));
+        assertFalse(NetworkUtils.matchesIpOrCidr("203.0.113.11", "203.0.113.10"));
+        assertTrue(NetworkUtils.matchesIpOrCidr("198.51.100.7", "198.51.100.0/24"));
+        assertFalse(NetworkUtils.matchesIpOrCidr("198.51.101.7", "198.51.100.0/24"));
+        assertTrue(NetworkUtils.matchesIpOrCidr("198.51.100.7", "198.51.100.7/32"));
+        assertTrue(NetworkUtils.matchesIpOrCidr("8.8.8.8", "0.0.0.0/0"));
+        assertTrue(NetworkUtils.matchesIpOrCidr("2001:db8::5", "2001:db8::/32"));
+        assertFalse(NetworkUtils.matchesIpOrCidr("2001:db9::5", "2001:db8::/32"));
+        assertTrue(NetworkUtils.matchesIpOrCidr("::ffff:198.51.100.7", "198.51.100.0/24"));
+        assertFalse(NetworkUtils.matchesIpOrCidr(null, "8.8.8.8"));
+        assertFalse(NetworkUtils.matchesIpOrCidr("8.8.8.8", null));
+        assertFalse(NetworkUtils.matchesIpOrCidr("8.8.8.8", "not-an-ip"));
+    }
+
+    @Test
+    void validatesIpOrCidrEntries() {
+        assertTrue(NetworkUtils.isValidIpOrCidr("203.0.113.10"));
+        assertTrue(NetworkUtils.isValidIpOrCidr("198.51.100.0/24"));
+        assertTrue(NetworkUtils.isValidIpOrCidr("2001:db8::/32"));
+        assertFalse(NetworkUtils.isValidIpOrCidr("198.51.100.0/33"));
+        assertFalse(NetworkUtils.isValidIpOrCidr("999.0.0.0/24"));
+        assertFalse(NetworkUtils.isValidIpOrCidr("example.com"));
+        assertFalse(NetworkUtils.isValidIpOrCidr(null));
+    }
 }

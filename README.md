@@ -4,9 +4,9 @@
 
 GeoRestrict helps Minecraft server owners decide where connections may come from. It can use country codes, network ASNs and VPN/proxy signals, while keeping recent lookup results in a local cache.
 
-The same jar runs on Bukkit, Spigot, Paper, Purpur, Folia, BungeeCord, Waterfall and Velocity. The latest published version is **v2.0.2**; this checkout prepares the **v2.1.0** patch. GeoRestrict targets Java 17 bytecode; use a newer Java runtime whenever your server platform requires one.
+The same jar runs on Bukkit, Spigot, Paper, Purpur, Folia, BungeeCord, Waterfall and Velocity. The latest published version is **v2.1.0**; this checkout prepares the **v2.2.0** feature release (in-game stats/recent/validate/setup commands, structured block reasons, kick-message placeholders and built-in seasonal events). GeoRestrict targets Java 17 bytecode; use a newer Java runtime whenever your server platform requires one.
 
-This checkout also builds separate **Fabric, Forge and NeoForge dedicated-server mods** for the requested Minecraft 1.20–26.3 range. See [mod installation and architecture](mods/README.md). These candidate mod builds are not published on Modrinth yet.
+This checkout also builds separate **Fabric, Forge and NeoForge dedicated-server mods** for the requested Minecraft 1.20–26.4 range. See [mod installation and architecture](mods/README.md). These candidate mod builds are not published on Modrinth yet.
 
 ## Why it exists
 
@@ -192,10 +192,16 @@ GeoRestrict targets Java 17 bytecode, but the platform can require a newer runti
 
 | Command | What it does |
 |---|---|
-| `/georestrict check <ip\|player>` | Shows the lookup result used by the rule engine |
+| `/georestrict check <ip\|player>` | Shows the lookup result and exactly which rule fired |
+| `/georestrict stats` | Allowed/blocked counts by reason, cache hit rate, gateway health, latency (`stats reset` zeroes) |
+| `/georestrict recent [n]` | The last allow/block decisions (IPs masked by default) |
+| `/georestrict validate` | Checks `config.yml` for typos without applying anything |
+| `/georestrict setup` | Plain-language setup checklist from the active config |
+| `/georestrict testdiscord` | Sends a test alert through the configured Discord webhook |
+| `/georestrict help` | Lists all subcommands |
 | `/georestrict cachestats` | Reports local cache size and hit information |
 | `/georestrict purgecache` | Clears cached lookups |
-| `/georestrict reload` | Validates and reloads `config.yml` |
+| `/georestrict reload` | Validates and reloads `config.yml` (refuses broken configs, keeps current settings) |
 | `/georestrict` | Shows plugin information and version |
 
 `georestrict.admin` grants admin commands. `georestrict.bypass` skips enforcement on Bukkit-compatible backend servers, where live player permissions are available at login.
@@ -270,7 +276,7 @@ node --check worker/src/index.js
 node --check vps-gateway/src/server.js
 ```
 
-The shaded patch jar is written to `target/georestrict-2.1.0.jar`.
+The shaded patch jar is written to `target/georestrict-2.2.0.jar`.
 
 The integration and real platform startup harnesses are documented in [`test/README.md`](test/README.md).
 

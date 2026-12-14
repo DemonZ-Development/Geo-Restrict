@@ -51,7 +51,7 @@
 
             <div class="page-header">
                 <h1><span class="header-icon" data-icon="terminal" aria-hidden="true"></span> Commands</h1>
-                <p>One root command, four subcommands. <code>georestrict.admin</code> permission on all of them.</p>
+                <p>One root command. <code>georestrict.admin</code> permission on all subcommands.</p>
             </div>
 
             <h2 class="fade-in">/georestrict</h2>
@@ -59,7 +59,7 @@
             <div class="code-block-wrapper fade-in">
                 <span class="code-label">in-game</span>
 <pre><code>/georestrict
-<span class="syn-cmt"># → GeoRestrict v2.0.2</span>
+<span class="syn-cmt"># → GeoRestrict v2.2.0</span>
 <span class="syn-cmt">#   By Demonz Development</span>
 <span class="syn-cmt">#   https://demonz.org/</span>
 </code></pre>
@@ -98,7 +98,25 @@
             </div>
 
             <h2 class="fade-in">/georestrict reload</h2>
-            <p class="fade-in">Re-reads <code>config.yml</code> from disk and swaps it in live. No restart, no reconnect. Safe to run while players are online.</p>
+            <p class="fade-in">Re-reads <code>config.yml</code> from disk and swaps it in live. No restart, no reconnect. Safe to run while players are online. If the file has errors, the reload is refused and your previous settings stay active.</p>
+
+            <h2 class="fade-in">/georestrict validate</h2>
+            <p class="fade-in">Checks <code>config.yml</code> for syntax errors and setup mistakes (empty allowlists, unknown country codes, malformed ASNs, an empty Discord webhook, and more) without applying anything. Run this after editing the file by hand.</p>
+
+            <h2 class="fade-in">/georestrict setup</h2>
+            <p class="fade-in">Prints a plain-language checklist built from your active config: country/ASN rules, VPN check, local blocking, Discord webhook, gateway and the lookup-failure policy — with what to change next.</p>
+
+            <h2 class="fade-in">/georestrict stats</h2>
+            <p class="fade-in">Since-startup counters: checks, allowed vs blocked, blocks by reason (country, ASN, VPN, local, lookup failure), cache hit rate, gateway errors/timeouts and latency. <code>/georestrict stats reset</code> zeroes them.</p>
+
+            <h2 class="fade-in">/georestrict recent [n]</h2>
+            <p class="fade-in">The last allow/block decisions (default 10, up to 50), with masked IPs. Kept in memory only — see <code>logging.recentDecisions</code> in the configuration guide.</p>
+
+            <h2 class="fade-in">/georestrict testdiscord</h2>
+            <p class="fade-in">Sends a sample embed through your configured Discord webhook and reports the HTTP result, so you can verify alerts without waiting for a real join.</p>
+
+            <h2 class="fade-in">/georestrict help</h2>
+            <p class="fade-in">Lists every subcommand.</p>
 
             <h2 class="fade-in">Permissions</h2>
             <div class="table-wrapper fade-in">

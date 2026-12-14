@@ -3,6 +3,7 @@ package zip.linuxaddict.georestrict.api;
 import zip.linuxaddict.georestrict.GeoCache;
 import zip.linuxaddict.georestrict.GeoResponse;
 import zip.linuxaddict.georestrict.GeoRestrictService;
+import zip.linuxaddict.georestrict.GeoStats;
 import zip.linuxaddict.georestrict.PluginInfo;
 
 import java.util.Collection;
@@ -143,6 +144,10 @@ public final class GeoRestrictAPI {
     public static void purgeCache() {
         GeoCache c = cache;
         if (c != null) c.purgeAll();
+    }
+
+    public static GeoStats getStats() {
+        return getService().getStats();
     }
 
     public static String getVersion() {
