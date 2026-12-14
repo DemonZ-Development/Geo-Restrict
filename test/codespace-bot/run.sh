@@ -36,6 +36,12 @@ find_jdk() {
       return 0
     fi
   done
+  for candidate in /usr/local/sdkman/candidates/java/* "$HOME"/.sdkman/candidates/java/*; do
+    if [ -x "$candidate/bin/java" ] && "$candidate/bin/java" -version 2>&1 | head -1 | grep -q "\"${want}\\."; then
+      echo "$candidate/bin/java"
+      return 0
+    fi
+  done
   ls -d /usr/lib/jvm/*"${want}"* 2>/dev/null | head -1 | sed 's|$|/bin/java|'
 }
 
@@ -43,7 +49,7 @@ download_temurin() {
   local want="$1"
   local dest="/tmp/jdk${want}"
   if [ ! -x "$dest/bin/java" ]; then
-    log "Downloading Temurin JDK ${want}"
+    echo "Downloading Temurin JDK ${want}" >&2
     curl -fsSL -o "/tmp/jdk${want}.tar.gz" "https://api.adoptium.net/v3/binary/latest/${want}/ga/linux/x64/jdk/hotspot/normal/eclipse" || return 1
     mkdir -p "/tmp/jdk${want}-extract"
     tar -xzf "/tmp/jdk${want}.tar.gz" -C "/tmp/jdk${want}-extract"
@@ -422,7 +428,13 @@ WASM_SRC="$REPO/adapters/pumpkin/target/wasm32-wasip2/release/georestrict_pumpki
 if command -v cargo >/dev/null 2>&1 && [ ! -f "$WASM_SRC" ]; then
   log "Building pumpkin wasm"
   rustup target add wasm32-wasip2 >> "$WORK/pumpkin-build.log" 2>&1 || true
-  (cd "$REPO/adapters/pumpkin" && timeout 1200 cargo build --release --target wasm32-wasip2) >> "$WORK/pumpkin-build.log" 2>&1 || true
+  CARGO_CMD="cargo"
+  if rustup toolchain list 2>/dev/null | grep -q nightly; then
+    CARGO_CMD="cargo +nightly"
+    rustup target add wasm32-wasip2 --toolchain nightly >> "$WORK/pumpkin-build.log" 2>&1 || true
+  fi
+  rm -f "$WASM_SRC"
+  (cd "$REPO/adapters/pumpkin" && timeout 1200 $CARGO_CMD build --release --target wasm32-wasip2) >> "$WORK/pumpkin-build.log" 2>&1 || true
 fi
 if fetch "$PUMPKIN_URL" "$WORK/pumpkin-server" && [ -f "$WASM_SRC" ]; then
   chmod +x "$WORK/pumpkin-server"
