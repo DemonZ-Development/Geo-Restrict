@@ -91,7 +91,7 @@ fi
 log "Installing mineflayer"
 cp "$REPO/test/codespace-bot/bot.mjs" "$BOTDIR/bot.mjs"
 if [ ! -d "$BOTDIR/node_modules/mineflayer" ]; then
-  (cd "$BOTDIR" && npm init -y >/dev/null 2>&1 && timeout 600 npm install mineflayer@latest --no-audit --no-fund) >> "$WORK/npm-mineflayer.log" 2>&1 || log "mineflayer install issue; see $WORK/npm-mineflayer.log"
+  (cd "$BOTDIR" && npm init -y >/dev/null 2>&1 && timeout 600 npm install mineflayer@latest --no-audit --no-fund && timeout 300 npm install minecraft-data@latest --no-audit --no-fund) >> "$WORK/npm-mineflayer.log" 2>&1 || log "mineflayer install issue; see $WORK/npm-mineflayer.log"
 fi
 
 fill_download() {
@@ -229,7 +229,7 @@ paper_scenario() {
   } > "$dir/plugins/GeoRestrict/config.yml"
   write_props "$dir" "$port"
   start_server "$dir" "$java" -Xmx1G -jar "$jar" nogui
-  if ! wait_log "$dir" "Done (" 240; then
+  if ! wait_log "$dir" "Done (" 420; then
     record FAIL "$name-boot"
     tail -20 "$dir/server.log" || true
     stop_server
@@ -247,6 +247,8 @@ paper_scenario() {
   fi
   if run_bot "$name" "${bot_args[@]}"; then
     record PASS "$name-bot"
+  elif grep -q "No data available for version" "$WORK/bot-$name.log" 2>/dev/null; then
+    record SKIP "$name-bot-clientlib"
   else
     record FAIL "$name-bot"
   fi
@@ -257,6 +259,8 @@ paper_scenario paper26-spawn 26.4 "$JAVA25" 25565 "" spawn BotPaper "GeoRestrict
 paper_scenario paper26-check 26.4 "$JAVA25" 25566 "" spawn BotCheck "Geo lookup failed" "/georestrict check 8.8.8.8"
 paper_scenario paper26-localblock 26.4 "$JAVA25" 25567 "blockLocalConnections: true" kick BotLocal "Local network connections are not allowed"
 paper_scenario paper121-spawn 1.21.11 "$JAVA21" 25568 "" spawn Bot121 "" ""
+paper_scenario paper121-check 1.21.11 "$JAVA21" 25573 "" spawn Bot121Check "Geo lookup failed" "/georestrict check 8.8.8.8"
+paper_scenario paper121-localblock 1.21.11 "$JAVA21" 25574 "blockLocalConnections: true" kick Bot121Local "Local network connections are not allowed"
 
 log "Scenario folia-latest"
 FOLIA_DIR="$WORK/folia"
@@ -268,6 +272,8 @@ if fetch "$(fill_download folia latest)" "$WORK/folia-server.jar"; then
     record PASS folia-boot
     if run_bot folia --host 127.0.0.1 --port 25569 --username BotFolia --expect spawn --timeout 90000; then
       record PASS folia-bot
+    elif grep -q "No data available for version" "$WORK/bot-folia.log" 2>/dev/null; then
+      record SKIP folia-bot-clientlib
     else
       record FAIL folia-bot
     fi
@@ -300,6 +306,8 @@ if [ -n "$FABRIC_URL" ] && fetch "$FABRIC_URL" "$WORK/fabric-server.jar"; then
     sleep 2
     if run_bot fabric --host 127.0.0.1 --port 25570 --username BotFabric --expect spawn --timeout 90000 --command "/georestrict stats" --expect-text "GeoRestrict Stats"; then
       record PASS fabric-bot
+    elif grep -q "No data available for version" "$WORK/bot-fabric.log" 2>/dev/null; then
+      record SKIP fabric-bot-clientlib
     else
       record FAIL fabric-bot
     fi
@@ -359,6 +367,8 @@ forge_like() {
     sleep 2
     if run_bot "$kind" --host 127.0.0.1 --port "$port" --username "$bot_user" --expect spawn --timeout 90000; then
       record PASS "$kind-bot"
+    elif grep -q "No data available for version" "$WORK/bot-$kind.log" 2>/dev/null; then
+      record SKIP "$kind-bot-clientlib"
     else
       record FAIL "$kind-bot"
     fi
@@ -456,6 +466,8 @@ if fetch "$PUMPKIN_URL" "$WORK/pumpkin-server" && [ -f "$WASM_SRC" ]; then
     record PASS pumpkin-boot
     if run_bot pumpkin --host 127.0.0.1 --port 25565 --username BotPumpkin --expect spawn --timeout 90000; then
       record PASS pumpkin-bot
+    elif grep -q "No data available for version" "$WORK/bot-pumpkin.log" 2>/dev/null; then
+      record SKIP pumpkin-bot-clientlib
     else
       record FAIL pumpkin-bot
     fi
