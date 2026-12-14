@@ -80,6 +80,13 @@ ensure_jdk() {
 }
 
 cleanup_servers
+if [ ! -f "$BOTDIR/bot.mjs" ]; then
+  cp "$REPO/test/codespace-bot/bot.mjs" "$BOTDIR/bot.mjs"
+fi
+if [ ! -d "$BOTDIR/node_modules/mineflayer" ]; then
+  log "Installing mineflayer"
+  (cd "$BOTDIR" && npm init -y >/dev/null 2>&1 && timeout 600 npm install mineflayer@latest --no-audit --no-fund && timeout 300 npm install minecraft-data@latest --no-audit --no-fund) || log "mineflayer install failed"
+fi
 JAVA25=$(ensure_jdk 25)
 JAVA21=$(ensure_jdk 21)
 JAVA17=$(ensure_jdk 17)
