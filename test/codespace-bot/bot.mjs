@@ -39,7 +39,7 @@ const bot = mineflayer.createBot({
   port,
   username,
   auth: 'offline',
-  version: false,
+  version: args.version || false,
   hideErrors: false
 });
 
