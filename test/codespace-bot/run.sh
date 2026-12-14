@@ -251,6 +251,9 @@ paper_scenario() {
     return
   fi
   cp "$REPO/target/georestrict-2.2.0.jar" "$dir/plugins/"
+  if [ "$expect" != "spawn" ]; then
+    echo "[]" > "$dir/ops.json"
+  fi
   {
     echo "configVersion: 7"
     echo "gatewayUrl: \"http://127.0.0.1:1/\""
