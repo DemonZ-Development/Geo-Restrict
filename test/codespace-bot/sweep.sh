@@ -105,7 +105,7 @@ fetch() {
   local dest="$2"
   if [ ! -f "$dest" ]; then
     log "Downloading $url"
-    curl -fsSL -m 900 -o "$dest" "$url" || return 1
+    curl -fsSL --retry 3 --retry-delay 5 -m 900 -o "$dest" "$url" || return 1
   fi
 }
 
