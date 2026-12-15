@@ -122,10 +122,10 @@ PYEOF
 }
 
 modrinth_file() {
-  python3 - "$1" <<'PYEOF'
+  python3 - "$1" "${2:-paper}" <<'PYEOF'
 import json, sys, urllib.request, urllib.parse
 slug = sys.argv[1]
-loaders = urllib.parse.quote('["paper"]')
+loaders = urllib.parse.quote(json.dumps([sys.argv[2]]))
 url = f"https://api.modrinth.com/v2/project/{slug}/version?loaders={loaders}"
 req = urllib.request.Request(url, headers={"User-Agent": "GeoRestrict-sweep/2.2.0"})
 versions = json.load(urllib.request.urlopen(req, timeout=30))
@@ -388,6 +388,8 @@ phase_purpur() {
 }
 
 phase_fabric() {
+  local vfp_jar="$WORK/jars/ViaFabricPlus.jar"
+  fetch "$(modrinth_file viafabricplus fabric 2>/dev/null || true)" "$vfp_jar" || log "ViaFabricPlus download failed"
   local loader installer
   loader=$(curl -fsSL -m 30 "https://meta.fabricmc.net/v2/versions/loader" | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['version'])")
   installer=$(curl -fsSL -m 30 "https://meta.fabricmc.net/v2/versions/installer" | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['version'])")
@@ -402,6 +404,9 @@ phase_fabric() {
     local dir="$WORK/fabric-${version}"
     mkdir -p "$dir/mods"
     cp "$REPO/mods/fabric/target/georestrict-fabric-2.2.0.jar" "$dir/mods/"
+    if is_via_version "$version" && [ -f "$vfp_jar" ]; then
+      cp "$vfp_jar" "$dir/mods/"
+    fi
     write_props "$dir"
     start_server "$dir" "$(java_for "$version")" -Xmx1G -jar "$jar" nogui
     if ! wait_log "$dir" "Done (" 360; then
@@ -538,11 +543,20 @@ phase_spigot() {
       local dir="$WORK/${kind}-${version}"
       mkdir -p "$dir/plugins"
       cp "$REPO/target/georestrict-2.2.0.jar" "$dir/plugins/"
+      if is_via_version "$version"; then
+        if [ -f "$VIAVERSION_JAR" ]; then cp "$VIAVERSION_JAR" "$dir/plugins/"; fi
+        if [ -f "$VIABACKWARDS_JAR" ]; then cp "$VIABACKWARDS_JAR" "$dir/plugins/"; fi
+      fi
       write_plugin_config "$dir"
       write_props "$dir"
       start_server "$dir" "$(java_for "$version")" -Xmx1G -jar "$jar" nogui
       if wait_log "$dir" "Done (" 360; then
         record PASS "${kind}-${version}-boot"
+        local safe_version
+        safe_version=$(echo "$version" | tr -cd '0-9')
+        console_cmd "op Bot${safe_version}"
+        sleep 1
+        bot_spawn "${kind}-${version}-bot" "$version" "Bot${safe_version}" "${kind}-${version}"
       else
         record FAIL "${kind}-${version}-boot"
         tail -12 "$dir/server.log" || true
