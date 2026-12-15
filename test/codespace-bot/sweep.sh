@@ -256,7 +256,7 @@ bot_spawn() {
       return 0
     fi
   fi
-  if grep -q -E "No data available for version|Outdated client" "$WORK/bot-$logname.log" 2>/dev/null; then
+  if grep -q -E "No data available for version|Outdated client|This server is version" "$WORK/bot-$logname.log" 2>/dev/null; then
     record SKIP "$tag-clientlib"
   else
     record FAIL "$tag"
