@@ -1,119 +1,105 @@
-use waki::bindings::wasi::{
-    http::{
-        outgoing_handler,
-        types::{Fields, Method, OutgoingBody, OutgoingRequest, RequestOptions, Scheme},
-    },
-    io::streams::StreamError,
+wit_bindgen::generate!({
+    path: "wit",
+    world: "http-client",
+    generate_all,
+});
+
+use wasi::http::types::{
+    ErrorCode, Fields, Method, Request, RequestOptions, Response, Scheme, Trailers,
 };
 
-pub fn request(
+fn ready_trailers()
+-> wit_bindgen::rt::async_support::FutureReader<Result<Option<Trailers>, ErrorCode>> {
+    let (writer, reader) = unsafe {
+        wit_bindgen::rt::async_support::future_new(
+            || Ok(None),
+            <Result<Option<Trailers>, ErrorCode> as wit_future::FuturePayload>::VTABLE,
+        )
+    };
+    drop(writer);
+    reader
+}
+
+fn ready_ok() -> wit_bindgen::rt::async_support::FutureReader<Result<(), ErrorCode>> {
+    let (writer, reader) = unsafe {
+        wit_bindgen::rt::async_support::future_new(
+            || Ok(()),
+            <Result<(), ErrorCode> as wit_future::FuturePayload>::VTABLE,
+        )
+    };
+    drop(writer);
+    reader
+}
+
+pub async fn request(
     method: Method,
     address: &str,
     token: &str,
     body: &[u8],
     timeout_ms: u64,
 ) -> Result<(u16, Vec<u8>), String> {
-    let url = url::Url::parse(address).map_err(|_| "Invalid HTTP URL")?;
-    let headers = Fields::new();
-    headers
-        .set(
-            &"user-agent".to_string(),
-            &[b"GeoRestrict/2.2.0 (Pumpkin)".to_vec()],
-        )
-        .map_err(|_| "Invalid header")?;
-    headers
-        .set(&"accept".to_string(), &[b"application/json".to_vec()])
-        .map_err(|_| "Invalid header")?;
+    let url = url::Url::parse(address).map_err(|_| "Invalid HTTP URL".to_string())?;
+    let mut header_entries: Vec<(String, Vec<u8>)> = vec![
+        ("user-agent".to_string(), b"GeoRestrict/2.2.0 (Pumpkin)".to_vec()),
+        ("accept".to_string(), b"application/json".to_vec()),
+    ];
     if !token.is_empty() {
-        headers
-            .set(
-                &"authorization".to_string(),
-                &[format!("Bearer {token}").into_bytes()],
-            )
-            .map_err(|_| "Invalid token")?;
-        headers
-            .set(
-                &"x-georestrict-token".to_string(),
-                &[token.as_bytes().to_vec()],
-            )
-            .map_err(|_| "Invalid token")?;
+        header_entries.push((
+            "authorization".to_string(),
+            format!("Bearer {token}").into_bytes(),
+        ));
+        header_entries.push(("x-georestrict-token".to_string(), token.as_bytes().to_vec()));
     }
     if !body.is_empty() {
-        headers
-            .set(&"content-type".to_string(), &[b"application/json".to_vec()])
-            .map_err(|_| "Invalid header")?;
+        header_entries.push((
+            "content-type".to_string(),
+            b"application/json".to_vec(),
+        ));
     }
-    let req = OutgoingRequest::new(headers);
-    req.set_method(&method).map_err(|_| "Invalid method")?;
-    req.set_scheme(Some(&if url.scheme() == "https" {
+    let headers = Fields::from_list(&header_entries).map_err(|_| "Invalid header".to_string())?;
+    let options = RequestOptions::new();
+    let timeout_ns = timeout_ms.saturating_mul(1_000_000);
+    let _ = options.set_connect_timeout(Some(timeout_ns));
+    let _ = options.set_first_byte_timeout(Some(timeout_ns));
+    let _ = options.set_between_bytes_timeout(Some(timeout_ns));
+    let (request, _body_tx) = Request::new(headers, None, ready_trailers(), Some(options));
+    request
+        .set_method(&method)
+        .map_err(|_| "Invalid method".to_string())?;
+    let scheme = if url.scheme() == "https" {
         Scheme::Https
     } else {
         Scheme::Http
-    }))
-    .map_err(|_| "Invalid scheme")?;
-    req.set_authority(Some(
-        &url[url::Position::BeforeHost..url::Position::AfterPort],
-    ))
-    .map_err(|_| "Invalid authority")?;
-    req.set_path_with_query(Some(
-        &url[url::Position::BeforePath..url::Position::AfterQuery],
-    ))
-    .map_err(|_| "Invalid path")?;
-    let outgoing = req.body().map_err(|_| "HTTP body unavailable")?;
-    let options = RequestOptions::new();
-    let nanos = Some(timeout_ms.saturating_mul(1_000_000));
-    options
-        .set_connect_timeout(nanos)
-        .map_err(|_| "Cannot set timeout")?;
-    options
-        .set_first_byte_timeout(nanos)
-        .map_err(|_| "Cannot set timeout")?;
-    options
-        .set_between_bytes_timeout(nanos)
-        .map_err(|_| "Cannot set timeout")?;
-    let future = outgoing_handler::handle(req, Some(options))
-        .map_err(|e| format!("HTTP request failed: {e:?}"))?;
-    if !body.is_empty() {
-        let stream = outgoing.write().map_err(|_| "Cannot write HTTP body")?;
-        for part in body.chunks(4096) {
-            stream
-                .blocking_write_and_flush(part)
-                .map_err(|_| "HTTP body write failed")?;
-        }
-        drop(stream);
-    }
-    OutgoingBody::finish(outgoing, None).map_err(|_| "Cannot finish HTTP body")?;
-    let ready = match future.get() {
-        Some(value) => value,
-        None => {
-            future.subscribe().block();
-            future.get().ok_or("HTTP response unavailable")?
-        }
     };
-    let response = ready
-        .map_err(|_| "HTTP response already consumed")?
-        .map_err(|e| format!("HTTP response failed: {e:?}"))?;
-    let status = response.status();
-    let incoming = response
-        .consume()
-        .map_err(|_| "HTTP response body unavailable")?;
-    let stream = incoming
-        .stream()
-        .map_err(|_| "HTTP response stream unavailable")?;
-    let mut data = Vec::new();
-    loop {
-        match stream.blocking_read(4096) {
-            Ok(chunk) => {
-                data.extend(chunk);
-                if data.len() > 65_536 {
-                    return Err("HTTP response exceeds 64 KiB".into());
-                }
-            }
-            Err(StreamError::Closed) => break,
-            Err(_) => return Err("HTTP body read failed".into()),
-        }
+    request
+        .set_scheme(Some(&scheme))
+        .map_err(|_| "Invalid scheme".to_string())?;
+    request
+        .set_authority(Some(
+            &url[url::Position::BeforeHost..url::Position::AfterPort],
+        ))
+        .map_err(|_| "Invalid authority".to_string())?;
+    request
+        .set_path_with_query(Some(
+            &url[url::Position::BeforePath..url::Position::AfterQuery],
+        ))
+        .map_err(|_| "Invalid path".to_string())?;
+    let response: Response = wasi::http::client::send(request)
+        .await
+        .map_err(|_| "HTTP request failed".to_string())?;
+    let status = response.get_status_code();
+    let (stream, _trailers) = Response::consume_body(response, ready_ok());
+    let data = stream.collect().await;
+    if data.len() > 65_536 {
+        return Err("HTTP response exceeds 64 KiB".into());
     }
-    drop(stream);
-    drop(incoming);
     Ok((status, data))
+}
+
+pub fn method_get() -> Method {
+    Method::Get
+}
+
+pub fn method_post() -> Method {
+    Method::Post
 }

@@ -473,17 +473,17 @@ fi
 log "Scenario pumpkin-26.4"
 PUMPKIN_URL="https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.3.0%2B26.4-26.70/pumpkin-X64-Linux"
 PUMPKIN_DIR="$WORK/pumpkin"
-WASM_SRC="$REPO/adapters/pumpkin/target/wasm32-wasip2/release/georestrict_pumpkin.wasm"
+WASM_SRC="$REPO/adapters/pumpkin/target/wasm32-wasip3/release/georestrict_pumpkin.wasm"
 if command -v cargo >/dev/null 2>&1 && [ ! -f "$WASM_SRC" ]; then
   log "Building pumpkin wasm"
-  rustup target add wasm32-wasip2 >> "$WORK/pumpkin-build.log" 2>&1 || true
+  rustup target add wasm32-wasip3 >> "$WORK/pumpkin-build.log" 2>&1 || true
   CARGO_CMD="cargo"
   if rustup toolchain list 2>/dev/null | grep -q nightly; then
     CARGO_CMD="cargo +nightly"
-    rustup target add wasm32-wasip2 --toolchain nightly >> "$WORK/pumpkin-build.log" 2>&1 || true
+    rustup target add wasm32-wasip3 --toolchain nightly >> "$WORK/pumpkin-build.log" 2>&1 || true
   fi
   rm -f "$WASM_SRC"
-  (cd "$REPO/adapters/pumpkin" && timeout 1200 $CARGO_CMD build --release --target wasm32-wasip2) >> "$WORK/pumpkin-build.log" 2>&1 || true
+  (cd "$REPO/adapters/pumpkin" && timeout 1200 $CARGO_CMD build --release --target wasm32-wasip3) >> "$WORK/pumpkin-build.log" 2>&1 || true
 fi
 if fetch "$PUMPKIN_URL" "$WORK/pumpkin-server" && [ -f "$WASM_SRC" ]; then
   chmod +x "$WORK/pumpkin-server"

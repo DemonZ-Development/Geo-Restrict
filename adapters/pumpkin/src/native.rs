@@ -22,8 +22,6 @@ use std::{
     sync::{Mutex, OnceLock},
     time::{SystemTime, UNIX_EPOCH},
 };
-use waki::Method;
-
 static DATA: OnceLock<PathBuf> = OnceLock::new();
 static CACHE: Mutex<Option<BTreeMap<String, Entry>>> = Mutex::new(None);
 #[derive(Clone, Deserialize, Serialize)]
@@ -46,7 +44,7 @@ fn path(name: &str) -> Result<PathBuf, String> {
 fn settings() -> Result<Config, String> {
     Config::load(&path("config.yml")?)
 }
-fn fetch_latest_update(config: &Config) -> Option<String> {
+async fn fetch_latest_update(config: &Config) -> Option<String> {
     let timeout = config.connection_timeout_ms.min(3000);
     let mode = config.update_source.as_str();
     let mut demonz_latest = None;
@@ -59,7 +57,9 @@ fn fetch_latest_update(config: &Config) -> Option<String> {
                 "{base}/api/projects/georestrict/updates?current_version={}&platform=pumpkin&channel=stable",
                 env!("CARGO_PKG_VERSION")
             );
-            if let Ok((200, bytes)) = http::request(Method::Get, &url, "", &[], timeout) {
+            if let Ok((200, bytes)) =
+                http::request(http::method_get(), &url, "", &[], timeout).await
+            {
                 demonz_latest = parse_demonz_latest(&String::from_utf8_lossy(&bytes));
                 if demonz_latest.is_some() {
                     break;
@@ -70,7 +70,7 @@ fn fetch_latest_update(config: &Config) -> Option<String> {
     let mut modrinth_latest = None;
     if mode == "auto" || mode == "modrinth" {
         let url = "https://api.modrinth.com/v2/project/georestrict/version?loaders=%5B%22pumpkin%22%5D";
-        if let Ok((200, bytes)) = http::request(Method::Get, url, "", &[], timeout) {
+        if let Ok((200, bytes)) = http::request(http::method_get(), url, "", &[], timeout).await {
             modrinth_latest = parse_modrinth_latest(&String::from_utf8_lossy(&bytes));
         }
     }
@@ -86,7 +86,7 @@ fn persist(entries: &BTreeMap<String, Entry>) -> Result<(), String> {
     .map_err(|_| "Cannot save cache")?;
     std::fs::rename(temporary, target).map_err(|_| "Cannot replace cache".into())
 }
-fn lookup(config: &Config, ip: &str) -> Result<Geo, String> {
+async fn lookup(config: &Config, ip: &str) -> Result<Geo, String> {
     {
         let mut cache = CACHE.lock().map_err(|_| "Cache lock unavailable")?;
         let entries = cache.get_or_insert_with(|| {
@@ -110,12 +110,13 @@ fn lookup(config: &Config, ip: &str) -> Result<Geo, String> {
     let mut url = url::Url::parse(&config.gateway_url).map_err(|_| "Invalid gateway URL")?;
     url.query_pairs_mut().append_pair("ip", ip);
     let (status, bytes) = http::request(
-        Method::Get,
+        http::method_get(),
         url.as_str(),
         &config.gateway_token,
         &[],
         config.connection_timeout_ms,
-    )?;
+    )
+    .await?;
     if status != 200 {
         return Err(format!("Gateway HTTP {status}"));
     }
@@ -148,7 +149,7 @@ fn lookup(config: &Config, ip: &str) -> Result<Geo, String> {
     }
     Ok(geo)
 }
-fn decision(ip: &str, name: &str, bypass: bool, bedrock: bool) -> Decision {
+async fn decision(ip: &str, name: &str, bypass: bool, bedrock: bool) -> Decision {
     let config = match settings() {
         Ok(config) => config,
         Err(error) => {
@@ -166,7 +167,7 @@ fn decision(ip: &str, name: &str, bypass: bool, bedrock: bool) -> Decision {
     let result = if let Some(result) = config.preliminary(ip, bypass, bedrock) {
         result
     } else {
-        match lookup(&config, ip) {
+        match lookup(&config, ip).await {
             Ok(geo) => config.evaluate(geo, bedrock),
             Err(error) => {
                 eprintln!("GeoRestrict lookup failed: {error}");
@@ -175,12 +176,12 @@ fn decision(ip: &str, name: &str, bypass: bool, bedrock: bool) -> Decision {
         }
     };
     if result.info.is_some() {
-        webhook(&config, &result, name, ip);
+        webhook(&config, &result, name, ip).await;
     }
     result
 }
-fn webhook(config: &Config, result: &Decision, name: &str, ip: &str) {
-    let send = || -> Result<(), String> {
+async fn webhook(config: &Config, result: &Decision, name: &str, ip: &str) {
+    let send_result: Result<(), String> = async {
         let yaml = std::fs::read_to_string(path("config.yml")?)
             .map_err(|_| "Cannot read webhook config")?;
         let root: serde_yaml_ng::Value =
@@ -231,18 +232,20 @@ fn webhook(config: &Config, result: &Decision, name: &str, ip: &str) {
         let body=serde_json::to_vec(&serde_json::json!({"embeds":[{"title":discord["title"].as_str().unwrap_or("GeoRestrict"),
             "color":discord[if result.allowed {"colorAllowed"} else {"colorDenied"}].as_u64().unwrap_or(if result.allowed {65280} else {16711680}),"fields":fields}]})).map_err(|_| "Cannot encode webhook")?;
         let (status, _) = http::request(
-            Method::Post,
+            http::method_post(),
             address,
             "",
             &body,
             config.connection_timeout_ms,
-        )?;
+        )
+        .await?;
         if !(200..300).contains(&status) {
             return Err(format!("Webhook HTTP {status}"));
         }
         Ok(())
-    };
-    if let Err(error) = send() {
+    }
+    .await;
+    if let Err(error) = send_result {
         eprintln!("GeoRestrict: {error}");
     }
 }
@@ -258,13 +261,14 @@ impl EventHandler<AsyncPlayerPreLoginEvent> for PreLogin {
         let bypass = pumpkin_plugin_api::uuid::parse(&event.player_uuid)
             .is_some_and(|uuid| server.get_op_manager().is_op(uuid));
         let ip = crate::policy::transport_ip(&event.ip_address);
-        let result = ip
-            .map(|ip| decision(&ip, &event.player_name, bypass, false))
-            .unwrap_or_else(|| Decision {
+        let result = match ip {
+            Some(ip) => decision(&ip, &event.player_name, bypass, false).await,
+            None => Decision {
                 allowed: false,
                 reason: Some("Cannot verify player connection address.".into()),
                 info: None,
-            });
+            },
+        };
         if !result.allowed {
             event.cancelled = true;
             event.kick_message =
@@ -284,20 +288,22 @@ impl EventHandler<PlayerLoginEvent> for Login {
         }
         let uuid = event.player.get_id();
         let ip = crate::policy::transport_ip(&event.player.get_ip());
-        let result = ip
-            .map(|ip| {
+        let result = match ip {
+            Some(ip) => {
                 decision(
                     &ip,
                     &event.player.get_name(),
                     server.get_op_manager().is_op(uuid),
                     true,
                 )
-            })
-            .unwrap_or_else(|| Decision {
+                .await
+            }
+            None => Decision {
                 allowed: false,
                 reason: Some("Cannot verify player connection address.".into()),
                 info: None,
-            });
+            },
+        };
         if !result.allowed {
             event.cancelled = true;
             event.kick_message =
@@ -307,6 +313,44 @@ impl EventHandler<PlayerLoginEvent> for Login {
     }
 }
 struct Admin(&'static str);
+impl Admin {
+    async fn execute(&self, args: &ConsumedArgs) -> Result<String, String> {
+        match self.0 {
+            "reload" => {
+                settings()?;
+                Ok("GeoRestrict configuration reloaded. Changes also apply automatically at admission.".into())
+            }
+            "clear" => {
+                let mut cache = CACHE.lock().map_err(|_| "Cache lock unavailable")?;
+                *cache = Some(BTreeMap::new());
+                persist(cache.as_ref().unwrap())?;
+                Ok("GeoRestrict cache cleared.".into())
+            }
+            "check" => {
+                let ip = match args.get_value("ip") {
+                    Arg::Simple(s) => s,
+                    _ => return Err("Expected an IP literal".into()),
+                };
+                if crate::policy::literal(&ip).is_none() {
+                    return Err("Expected an IP literal, not a hostname".into());
+                }
+                let result = decision(&ip, "ConsoleCheck", false, false).await;
+                Ok(format!(
+                    "Result for {ip}: Allowed: {}{}",
+                    if result.allowed { "Yes" } else { "No" },
+                    result
+                        .reason
+                        .map(|reason| format!(" — {reason}"))
+                        .unwrap_or_default()
+                ))
+            }
+            _ => Ok(format!(
+                "GeoRestrict {}: /gr reload, /gr check <ip>, /gr cache clear. Native Pumpkin Java and Bedrock admission.",
+                env!("CARGO_PKG_VERSION")
+            )),
+        }
+    }
+}
 impl CommandHandler for Admin {
     async fn handle(
         &self,
@@ -314,43 +358,7 @@ impl CommandHandler for Admin {
         _server: Server,
         args: ConsumedArgs,
     ) -> Result<i32, CommandError> {
-        let execute = || -> Result<String, String> {
-            match self.0 {
-                "reload" => {
-                    settings()?;
-                    Ok("GeoRestrict configuration reloaded. Changes also apply automatically at admission.".into())
-                }
-                "clear" => {
-                    let mut cache = CACHE.lock().map_err(|_| "Cache lock unavailable")?;
-                    *cache = Some(BTreeMap::new());
-                    persist(cache.as_ref().unwrap())?;
-                    Ok("GeoRestrict cache cleared.".into())
-                }
-                "check" => {
-                    let ip = match args.get_value("ip") {
-                        Arg::Simple(s) => s,
-                        _ => return Err("Expected an IP literal".into()),
-                    };
-                    if crate::policy::literal(&ip).is_none() {
-                        return Err("Expected an IP literal, not a hostname".into());
-                    }
-                    let result = decision(&ip, "ConsoleCheck", false, false);
-                    Ok(format!(
-                        "Result for {ip}: Allowed: {}{}",
-                        if result.allowed { "Yes" } else { "No" },
-                        result
-                            .reason
-                            .map(|reason| format!(" — {reason}"))
-                            .unwrap_or_default()
-                    ))
-                }
-                _ => Ok(format!(
-                    "GeoRestrict {}: /gr reload, /gr check <ip>, /gr cache clear. Native Pumpkin Java and Bedrock admission.",
-                    env!("CARGO_PKG_VERSION")
-                )),
-            }
-        };
-        match execute() {
+        match self.execute(&args).await {
             Ok(text) => {
                 sender.send_message(TextComponent::text(&text));
                 Ok(1)
@@ -390,7 +398,7 @@ impl Plugin for GeoRestrict {
         match settings() {
             Ok(config) => {
                 if config.update_check {
-                    if let Some(latest) = fetch_latest_update(&config) {
+                    if let Some(latest) = fetch_latest_update(&config).await {
                         eprintln!(
                             "GeoRestrict update available: {latest} (current {})",
                             env!("CARGO_PKG_VERSION")

@@ -11,14 +11,14 @@ Pumpkin's connection event/player API, never a client-supplied join hostname.
 
 ## Build and installation
 
-Install Rust and the `wasm32-wasip2` target, then run:
+Install Rust and the `wasm32-wasip3` target, then run:
 
 ```sh
-rustup target add wasm32-wasip2
-cargo build --locked --release --target wasm32-wasip2 --manifest-path adapters/pumpkin/Cargo.toml
+rustup target add wasm32-wasip3
+cargo build --locked --release --target wasm32-wasip3 --manifest-path adapters/pumpkin/Cargo.toml
 ```
 
-Copy `target/wasm32-wasip2/release/georestrict_pumpkin.wasm` into Pumpkin's
+Copy `target/wasm32-wasip3/release/georestrict_pumpkin.wasm` into Pumpkin's
 `plugins` directory and start the server. Pumpkin asks to approve the plugin's
 own-folder read/write permissions and outbound HTTP permission. Outbound HTTP
 is used for the existing GeoRestrict lookup gateway and an optional Discord

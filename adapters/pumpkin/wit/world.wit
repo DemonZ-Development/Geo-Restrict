@@ -1,0 +1,5 @@
+package georestrict:http-client@0.1.0;
+
+world http-client {
+    import wasi:http/client@0.3.0;
+}

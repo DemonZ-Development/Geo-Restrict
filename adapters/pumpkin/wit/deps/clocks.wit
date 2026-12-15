@@ -1,0 +1,71 @@
+package wasi:clocks@0.3.0;
+
+@since(version = 0.3.0)
+interface types {
+  @since(version = 0.3.0)
+  type duration = u64;
+}
+
+@since(version = 0.3.0)
+interface monotonic-clock {
+  use types.{duration};
+
+  @since(version = 0.3.0)
+  type mark = u64;
+
+  @since(version = 0.3.0)
+  now: func() -> mark;
+
+  @since(version = 0.3.0)
+  get-resolution: func() -> duration;
+
+  @since(version = 0.3.0)
+  wait-until: async func(when: mark);
+
+  @since(version = 0.3.0)
+  wait-for: async func(how-long: duration);
+}
+
+@since(version = 0.3.0)
+interface system-clock {
+  use types.{duration};
+
+  @since(version = 0.3.0)
+  record instant {
+    seconds: s64,
+    nanoseconds: u32,
+  }
+
+  @since(version = 0.3.0)
+  now: func() -> instant;
+
+  @since(version = 0.3.0)
+  get-resolution: func() -> duration;
+}
+
+@unstable(feature = clocks-timezone)
+interface timezone {
+  @unstable(feature = clocks-timezone)
+  use system-clock.{instant};
+
+  @unstable(feature = clocks-timezone)
+  iana-id: func() -> option<string>;
+
+  @unstable(feature = clocks-timezone)
+  utc-offset: func(when: instant) -> option<s64>;
+
+  @unstable(feature = clocks-timezone)
+  to-debug-string: func() -> string;
+}
+
+@since(version = 0.3.0)
+world imports {
+  @since(version = 0.3.0)
+  import types;
+  @since(version = 0.3.0)
+  import monotonic-clock;
+  @since(version = 0.3.0)
+  import system-clock;
+  @unstable(feature = clocks-timezone)
+  import timezone;
+}

@@ -1,0 +1,35 @@
+package wasi:random@0.3.0;
+
+@since(version = 0.3.0)
+interface insecure-seed {
+  @since(version = 0.3.0)
+  get-insecure-seed: func() -> tuple<u64, u64>;
+}
+
+@since(version = 0.3.0)
+interface insecure {
+  @since(version = 0.3.0)
+  get-insecure-random-bytes: func(max-len: u64) -> list<u8>;
+
+  @since(version = 0.3.0)
+  get-insecure-random-u64: func() -> u64;
+}
+
+@since(version = 0.3.0)
+interface random {
+  @since(version = 0.3.0)
+  get-random-bytes: func(max-len: u64) -> list<u8>;
+
+  @since(version = 0.3.0)
+  get-random-u64: func() -> u64;
+}
+
+@since(version = 0.3.0)
+world imports {
+  @since(version = 0.3.0)
+  import random;
+  @since(version = 0.3.0)
+  import insecure;
+  @since(version = 0.3.0)
+  import insecure-seed;
+}
