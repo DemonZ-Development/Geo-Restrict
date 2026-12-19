@@ -1,11 +1,10 @@
-# GeoRestrict dedicated server mods (v2.1.0 candidate)
+# GeoRestrict dedicated server mods (v2.2.0)
 
 Fabric, Forge and NeoForge builds use the same configuration, rule engine,
 HTTP gateway, disk cache and public `GeoRestrictAPI` as the plugin. Clients do
 not need GeoRestrict. Integrated single-player servers are excluded.
 
-These are unreleased artifacts in this checkout. The requested compatibility
-range is Minecraft **1.20 through 26.4**, covering 25 stable game releases.
+The supported compatibility range is Minecraft **1.20 through 26.4** (including `26.4.x` patch releases).
 Loader releases do not exist for every combination. Consult the exact live
 matrix in [`version-results-2026-10-10.json`](../test/live/version-results-2026-10-10.json), including loader
 build numbers, beta releases, upstream gaps and individual checks.
@@ -22,9 +21,9 @@ Select one artifact for the dedicated server's loader:
 
 | Loader | Artifact |
 | --- | --- |
-| Fabric | `mods/fabric/target/georestrict-fabric-2.1.0.jar` |
-| Forge | `mods/forge/target/georestrict-forge-2.1.0.jar` |
-| NeoForge | `mods/neoforge/target/georestrict-neoforge-2.1.0.jar` |
+| Fabric | `mods/fabric/target/georestrict-fabric-2.2.0.jar` |
+| Forge | `mods/forge/target/georestrict-forge-2.2.0.jar` |
+| NeoForge | `mods/neoforge/target/georestrict-neoforge-2.2.0.jar` |
 
 Put it in `mods/` and restart. Fabric API is not required. Minecraft 1.20–1.20.4
 needs Java 17, 1.20.5–1.21.11 needs Java 21, and 26.x needs Java 25. Use the

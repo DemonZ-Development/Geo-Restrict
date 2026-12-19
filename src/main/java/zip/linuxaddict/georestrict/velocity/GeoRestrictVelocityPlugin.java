@@ -171,7 +171,8 @@ public class GeoRestrictVelocityPlugin {
                         logger.error("Lookup error for {}: {}", name, error.getMessage());
                         if (config.blockOnLookupFailure) {
                             event.setResult(LoginEvent.ComponentResult.denied(
-                                LEGACY.deserialize(CommandHandler.legacy(config.kickMessageLookupFailure))));
+                                LEGACY.deserialize(CommandHandler.legacy(GeoRestrictService.applyPlaceholders(
+                                    config.kickMessageLookupFailure, null, name)))));
                         }
                         return;
                     }

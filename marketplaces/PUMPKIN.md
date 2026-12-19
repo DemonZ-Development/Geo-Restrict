@@ -10,7 +10,7 @@ GeoRestrict for Pumpkin is a self-contained WebAssembly (WASI) component built d
 
 ## Capabilities
 
-- **Native Rust WASI Component**: Compiled to `wasm32-wasip2` using Pumpkin's native plugin API (`pumpkin-plugin-api`).
+- **Native Rust WASI Component**: Compiled to `wasm32-wasip3` using Pumpkin's native plugin API (`pumpkin-plugin-api`).
 - **Dual Java & Bedrock Admission**:
   - Intercepts Java players via `AsyncPlayerPreLoginEvent`.
   - Intercepts native Bedrock players via `PlayerLoginEvent`.
@@ -55,13 +55,13 @@ GeoRestrict for Pumpkin is a self-contained WebAssembly (WASI) component built d
 ## Minimal Configuration Example
 
 ```yaml
-mode: "BLOCKLIST"
-countryList:
+countryMode: "BLOCKLIST"
+countries:
   - "CN"
   - "RU"
   - "LOCAL"
 
-blockVpn: true
+vpnCheckEnabled: true
 blockLocalConnections: false
 
 kickMessageCountry: "Connections from your region are not permitted."
@@ -69,7 +69,7 @@ kickMessageVpn: "VPN and proxy connections are not permitted on this server."
 kickMessageLocalConnection: "Local and loopback connections are not permitted."
 
 gatewayUrl: "https://geoprotect.demonzdevelopment-e64.workers.dev/"
-cacheTtlDays: 7
+cacheTtlDays: 30
 maxCacheEntries: 100000
 ```
 
@@ -80,15 +80,12 @@ maxCacheEntries: 100000
 To compile the WASI component from source:
 
 ```bash
-# Add the WebAssembly WASI target
-rustup target add wasm32-wasip2
-
-# Build the release component
-cargo build --locked --release --target wasm32-wasip2 --manifest-path adapters/pumpkin/Cargo.toml
+rustup target add wasm32-wasip3
+cargo build --locked --release --target wasm32-wasip3 --manifest-path adapters/pumpkin/Cargo.toml
 ```
 
 The compiled WASI component is output to:
-`adapters/pumpkin/target/wasm32-wasip2/release/georestrict_pumpkin.wasm`
+`adapters/pumpkin/target/wasm32-wasip3/release/georestrict_pumpkin.wasm`
 
 ---
 

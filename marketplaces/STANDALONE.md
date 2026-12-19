@@ -27,17 +27,28 @@ java -jar georestrict-standalone-2.2.0.jar
 Embed `georestrict-core` directly inside any Java application:
 
 ```java
-import zip.linuxaddict.georestrict.GeoRestrictService;
+import com.google.gson.Gson;
+import java.io.File;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import zip.linuxaddict.georestrict.ConfigLoader;
+import zip.linuxaddict.georestrict.GeoCache;
 import zip.linuxaddict.georestrict.GeoConfig;
-import zip.linuxaddict.georestrict.GeoResponse;
+import zip.linuxaddict.georestrict.GeoRestrictService;
 
-GeoRestrictService service = new GeoRestrictService(dataFolder, logger, taskScheduler);
-service.enable();
+Logger logger = LoggerFactory.getLogger("GeoRestrict");
+File dataFolder = new File("config/georestrict");
+GeoConfig config = ConfigLoader.load(new File(dataFolder, "config.yml"));
+GeoCache cache = new GeoCache(new File(dataFolder, "geo_cache.json"), new Gson(), logger);
+cache.load();
+GeoRestrictService service = new GeoRestrictService(config, logger, cache);
 
 service.lookup("8.8.8.8").thenAccept(response -> {
-    System.out.println("Country: " + response.countryCode);
-    System.out.println("ASN: " + response.asn);
-    System.out.println("Hosting: " + response.isHosting);
+    if (response != null) {
+        System.out.println("Country: " + response.countryCode);
+        System.out.println("ASN: " + response.asn);
+        System.out.println("Hosting: " + response.isHosting);
+    }
 });
 ```
 

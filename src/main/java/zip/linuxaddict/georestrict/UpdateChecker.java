@@ -164,18 +164,18 @@ public class UpdateChecker {
 
     private String pickNewest(JsonArray versions) {
         String newest = null;
-        int[] newestNums = null;
+        ParsedVersion newestParsed = null;
         for (int i = 0; i < versions.size(); i++) {
             JsonObject v = versions.get(i).getAsJsonObject();
             if (!v.has("version_number") || v.get("version_number").isJsonNull()) continue;
             String type = stringField(v, "version_type");
             if (type != null && !type.equalsIgnoreCase("release")) continue;
             String num = v.get("version_number").getAsString();
-            int[] nums = parseVersion(num);
-            if (nums == null) continue;
-            if (newest == null || compare(nums, newestNums) > 0) {
+            ParsedVersion parsed = parseVersion(num);
+            if (parsed == null) continue;
+            if (newest == null || compare(parsed, newestParsed) > 0) {
                 newest = num;
-                newestNums = nums;
+                newestParsed = parsed;
             }
         }
         return newest;
@@ -188,36 +188,64 @@ public class UpdateChecker {
     }
 
     private static boolean isNewer(String remote, String current) {
-        int[] r = parseVersion(remote);
-        int[] c = parseVersion(current);
+        ParsedVersion r = parseVersion(remote);
+        ParsedVersion c = parseVersion(current);
         if (r != null && c != null) return compare(r, c) > 0;
         return numericAwareCompare(remote, current) > 0;
     }
 
-    private static int compare(int[] a, int[] b) {
-        int len = Math.max(a.length, b.length);
+    private static int compare(ParsedVersion a, ParsedVersion b) {
+        int len = Math.max(a.core.length, b.core.length);
         for (int i = 0; i < len; i++) {
-            int ai = i < a.length ? a[i] : 0;
-            int bi = i < b.length ? b[i] : 0;
+            int ai = i < a.core.length ? a.core[i] : 0;
+            int bi = i < b.core.length ? b.core[i] : 0;
             if (ai != bi) return Integer.compare(ai, bi);
         }
-        return 0;
+        if (a.preRelease == null && b.preRelease == null) return 0;
+        if (a.preRelease == null) return 1;
+        if (b.preRelease == null) return -1;
+        return comparePreRelease(a.preRelease, b.preRelease);
     }
 
-    private static int[] parseVersion(String version) {
+    private static int comparePreRelease(String left, String right) {
+        String[] lp = left.split("\\.");
+        String[] rp = right.split("\\.");
+        int min = Math.min(lp.length, rp.length);
+        for (int i = 0; i < min; i++) {
+            Integer li = tryParse(lp[i]);
+            Integer ri = tryParse(rp[i]);
+            int cmp;
+            if (li != null && ri != null) {
+                cmp = Integer.compare(li, ri);
+            } else if (li != null) {
+                cmp = -1;
+            } else if (ri != null) {
+                cmp = 1;
+            } else {
+                cmp = lp[i].compareTo(rp[i]);
+            }
+            if (cmp != 0) return cmp;
+        }
+        return Integer.compare(lp.length, rp.length);
+    }
+
+    private static ParsedVersion parseVersion(String version) {
         if (version == null) return null;
         String v = version.trim();
         if (v.isEmpty()) return null;
         if (v.charAt(0) == 'v' || v.charAt(0) == 'V') v = v.substring(1);
-        boolean preRelease = false;
+        int plus = v.indexOf('+');
+        if (plus != -1) v = v.substring(0, plus);
+        String preRelease = null;
         int dash = v.indexOf('-');
         if (dash != -1) {
-            preRelease = true;
+            preRelease = v.substring(dash + 1);
+            if (preRelease.isEmpty()) preRelease = null;
             v = v.substring(0, dash);
         }
         if (v.isEmpty()) return null;
         String[] parts = v.split("\\.");
-        int[] nums = new int[parts.length + (preRelease ? 1 : 0)];
+        int[] nums = new int[parts.length];
         for (int i = 0; i < parts.length; i++) {
             try {
                 nums[i] = Integer.parseInt(parts[i]);
@@ -225,8 +253,17 @@ public class UpdateChecker {
                 return null;
             }
         }
-        if (preRelease) nums[nums.length - 1] = -1;
-        return nums;
+        return new ParsedVersion(nums, preRelease);
+    }
+
+    private static final class ParsedVersion {
+        private final int[] core;
+        private final String preRelease;
+
+        private ParsedVersion(int[] core, String preRelease) {
+            this.core = core;
+            this.preRelease = preRelease;
+        }
     }
 
     private static int numericAwareCompare(String a, String b) {

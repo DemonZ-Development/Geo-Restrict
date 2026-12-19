@@ -4,6 +4,10 @@ wit_bindgen::generate!({
     generate_all,
 });
 
+use core::future::{Future, poll_fn};
+use core::pin::pin;
+use core::task::Poll;
+
 use wasi::http::types::{
     ErrorCode, Fields, Method, Request, RequestOptions, Response, Scheme, Trailers,
 };
@@ -31,6 +35,46 @@ fn ready_ok() -> wit_bindgen::rt::async_support::FutureReader<Result<(), ErrorCo
     reader
 }
 
+type PendingBody = (wit_bindgen::rt::async_support::StreamWriter<u8>, Vec<u8>);
+type RequestBody = (
+    Option<wit_bindgen::rt::async_support::StreamReader<u8>>,
+    Option<PendingBody>,
+);
+
+fn build_request_body(body: &[u8]) -> RequestBody {
+    if body.is_empty() {
+        return (None, None);
+    }
+    let (writer, reader) = unsafe {
+        wit_bindgen::rt::async_support::stream_new(<u8 as wit_stream::StreamPayload>::VTABLE)
+    };
+    (Some(reader), Some((writer, body.to_vec())))
+}
+
+async fn send_with_body(
+    request: Request,
+    pending_body: Option<PendingBody>,
+) -> Result<Response, ErrorCode> {
+    let Some((mut writer, payload)) = pending_body else {
+        return wasi::http::client::send(request).await;
+    };
+    let mut send_fut = pin!(wasi::http::client::send(request));
+    let mut write_fut = pin!(async move {
+        let _ = writer.write_all(payload).await;
+    });
+    let mut write_done = false;
+    poll_fn(|cx| {
+        if !write_done && write_fut.as_mut().poll(cx).is_ready() {
+            write_done = true;
+        }
+        match send_fut.as_mut().poll(cx) {
+            Poll::Ready(result) => Poll::Ready(result),
+            Poll::Pending => Poll::Pending,
+        }
+    })
+    .await
+}
+
 pub async fn request(
     method: Method,
     address: &str,
@@ -39,8 +83,9 @@ pub async fn request(
     timeout_ms: u64,
 ) -> Result<(u16, Vec<u8>), String> {
     let url = url::Url::parse(address).map_err(|_| "Invalid HTTP URL".to_string())?;
+    let user_agent = format!("GeoRestrict/{} (Pumpkin)", env!("CARGO_PKG_VERSION")).into_bytes();
     let mut header_entries: Vec<(String, Vec<u8>)> = vec![
-        ("user-agent".to_string(), b"GeoRestrict/2.2.0 (Pumpkin)".to_vec()),
+        ("user-agent".to_string(), user_agent),
         ("accept".to_string(), b"application/json".to_vec()),
     ];
     if !token.is_empty() {
@@ -51,10 +96,7 @@ pub async fn request(
         header_entries.push(("x-georestrict-token".to_string(), token.as_bytes().to_vec()));
     }
     if !body.is_empty() {
-        header_entries.push((
-            "content-type".to_string(),
-            b"application/json".to_vec(),
-        ));
+        header_entries.push(("content-type".to_string(), b"application/json".to_vec()));
     }
     let headers = Fields::from_list(&header_entries).map_err(|_| "Invalid header".to_string())?;
     let options = RequestOptions::new();
@@ -62,7 +104,8 @@ pub async fn request(
     let _ = options.set_connect_timeout(Some(timeout_ns));
     let _ = options.set_first_byte_timeout(Some(timeout_ns));
     let _ = options.set_between_bytes_timeout(Some(timeout_ns));
-    let (request, _body_tx) = Request::new(headers, None, ready_trailers(), Some(options));
+    let (body_stream, pending_body) = build_request_body(body);
+    let (request, _body_done) = Request::new(headers, body_stream, ready_trailers(), Some(options));
     request
         .set_method(&method)
         .map_err(|_| "Invalid method".to_string())?;
@@ -84,7 +127,7 @@ pub async fn request(
             &url[url::Position::BeforePath..url::Position::AfterQuery],
         ))
         .map_err(|_| "Invalid path".to_string())?;
-    let response: Response = wasi::http::client::send(request)
+    let response: Response = send_with_body(request, pending_body)
         .await
         .map_err(|_| "HTTP request failed".to_string())?;
     let status = response.get_status_code();

@@ -40,6 +40,10 @@ class UpdateCheckerTest {
     void stripsLeadingVAndPreRelease() {
         assertTrue(call("2.0.0", "v3.0.0-rc.1"));
         assertTrue(call("2.0.0-beta.1", "2.0.0"));
+        assertTrue(call("2.2.0-rc.2", "2.2.0-rc.10"));
+        assertFalse(call("2.2.0-rc.10", "2.2.0-rc.2"));
+        assertTrue(call("2.2.0-beta.1", "2.2.0-rc.1"));
+        assertFalse(call("2.2.0", "2.2.0+build.1"));
     }
 
     @Test

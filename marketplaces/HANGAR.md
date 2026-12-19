@@ -44,7 +44,7 @@ GeoRestrict blocks by default when there is no cached answer and the lookup serv
 
 ## Quick start
 
-Drop `georestrict-2.0.2.jar` into `plugins/`, start once, edit `plugins/GeoRestrict/config.yml`, and run `/georestrict reload`. Use `/georestrict check <ip|player>` to see the normalized data the rule engine will use.
+Drop `georestrict-2.2.0.jar` into `plugins/`, start once, edit `plugins/GeoRestrict/config.yml`, and run `/georestrict reload`. Use `/georestrict check <ip|player>` to see the normalized data the rule engine will use.
 
 ## Before you put it at the edge
 

@@ -391,10 +391,10 @@ pub fn parse_modrinth_latest(body: &str) -> Option<String> {
     let mut newest: Option<String> = None;
     for entry in entries {
         let kind = entry.get("version_type").and_then(|kind| kind.as_str());
-        if let Some(kind) = kind {
-            if !kind.eq_ignore_ascii_case("release") {
-                continue;
-            }
+        if let Some(kind) = kind
+            && !kind.eq_ignore_ascii_case("release")
+        {
+            continue;
         }
         let Some(candidate) = entry.get("version_number").and_then(|v| v.as_str()) else {
             continue;
@@ -429,9 +429,7 @@ pub fn pick_update_candidate(
         (None, Some(b)) => Some(b),
         (None, None) => None,
     };
-    newest.filter(|candidate| {
-        compare_versions(candidate, current) == std::cmp::Ordering::Greater
-    })
+    newest.filter(|candidate| compare_versions(candidate, current) == std::cmp::Ordering::Greater)
 }
 #[cfg(test)]
 mod tests {
@@ -594,7 +592,10 @@ mod tests {
             pick_update_candidate(Some("2.3.0".into()), Some("2.2.0".into()), "2.2.0").as_deref(),
             Some("2.3.0")
         );
-        assert_eq!(pick_update_candidate(Some("2.2.0".into()), None, "2.2.0"), None);
+        assert_eq!(
+            pick_update_candidate(Some("2.2.0".into()), None, "2.2.0"),
+            None
+        );
         assert_eq!(
             compare_versions("2.2.0", "2.2.0-beta.1"),
             std::cmp::Ordering::Greater

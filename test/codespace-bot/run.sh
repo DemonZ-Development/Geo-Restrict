@@ -119,7 +119,7 @@ if version == "latest":
     meta = json.load(urllib.request.urlopen(f"https://fill.papermc.io/v3/projects/{project}/versions"))
     version = meta["versions"][0]["version"]["id"]
 builds = json.load(urllib.request.urlopen(f"https://fill.papermc.io/v3/projects/{project}/versions/{version}/builds"))
-downloads = builds[-1]["downloads"]
+downloads = builds[0]["downloads"]
 key = "server:default" if "server:default" in downloads else list(downloads.keys())[0]
 print(downloads[key]["url"])
 PYEOF
@@ -297,17 +297,27 @@ paper_scenario() {
 paper_scenario paper26-spawn 26.4 "$JAVA25" 25565 "" spawn BotPaper "GeoRestrict Stats" "/georestrict stats"
 paper_scenario paper26-check 26.4 "$JAVA25" 25566 "" spawn BotCheck "Geo lookup failed" "/georestrict check 8.8.8.8"
 paper_scenario paper26-localblock 26.4 "$JAVA25" 25567 "blockLocalConnections: true" kick BotLocal "Local network connections are not allowed"
+paper_scenario paper2641-spawn 26.4.1 "$JAVA25" 25575 "" spawn BotPaper41 "GeoRestrict Stats" "/georestrict stats"
+paper_scenario paper2641-localblock 26.4.1 "$JAVA25" 25576 "blockLocalConnections: true" kick BotLocal41 "Local network connections are not allowed"
 paper_scenario paper121-spawn 1.21.11 "$JAVA21" 25568 "" spawn Bot121 "" ""
 paper_scenario paper121-check 1.21.11 "$JAVA21" 25573 "" spawn Bot121Check "Geo lookup failed" "/georestrict check 8.8.8.8"
 paper_scenario paper121-localblock 1.21.11 "$JAVA21" 25574 "blockLocalConnections: true" kick Bot121Local "Local network connections are not allowed"
 
 log "Scenario folia-latest"
 FOLIA_DIR="$WORK/folia"
-mkdir -p "$FOLIA_DIR"
+mkdir -p "$FOLIA_DIR/plugins/GeoRestrict"
 if fetch "$(fill_download folia latest)" "$WORK/folia-server.jar"; then
+  cp "$REPO/target/georestrict-2.2.0.jar" "$FOLIA_DIR/plugins/"
+  cat > "$FOLIA_DIR/plugins/GeoRestrict/config.yml" <<'EOF'
+configVersion: 7
+gatewayUrl: "http://127.0.0.1:1/"
+blockOnLookupFailure: true
+countries: [CN]
+updateCheck: false
+EOF
   write_props "$FOLIA_DIR" 25569
   start_server "$FOLIA_DIR" "$JAVA25" -Xmx1G -jar "$WORK/folia-server.jar" nogui
-  if wait_log "$FOLIA_DIR" "Done (" 240; then
+  if wait_log "$FOLIA_DIR" "Done (" 240 && grep -q "GeoRestrict enabled" "$FOLIA_DIR/server.log"; then
     record PASS folia-boot
     if run_bot folia --host 127.0.0.1 --port 25569 --username BotFolia --expect spawn --timeout 90000; then
       record PASS folia-bot
@@ -483,7 +493,7 @@ if command -v cargo >/dev/null 2>&1 && [ ! -f "$WASM_SRC" ]; then
     rustup target add wasm32-wasip3 --toolchain nightly >> "$WORK/pumpkin-build.log" 2>&1 || true
   fi
   rm -f "$WASM_SRC"
-  (cd "$REPO/adapters/pumpkin" && timeout 1200 $CARGO_CMD build --release --target wasm32-wasip3) >> "$WORK/pumpkin-build.log" 2>&1 || true
+  (cd "$REPO/adapters/pumpkin" && timeout 1200 $CARGO_CMD build --locked --release --target wasm32-wasip3) >> "$WORK/pumpkin-build.log" 2>&1 || true
 fi
 if fetch "$PUMPKIN_URL" "$WORK/pumpkin-server" && [ -f "$WASM_SRC" ]; then
   chmod +x "$WORK/pumpkin-server"

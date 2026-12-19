@@ -44,13 +44,14 @@
 
             <section class="changelog-version fade-in">
                 <h2>v2.2.0 <span class="changelog-tag tag-latest">Latest</span></h2>
-                <p class="release-date">12 December 2026 · admin tooling, seasonal events &amp; own-host blocking</p>
+                <p class="release-date">19 December 2026 · admin tooling, seasonal events &amp; own-host blocking</p>
                 <ul class="changelog-list">
                     <li class="added">New commands: <code>stats</code>, <code>recent</code>, <code>validate</code>, <code>testdiscord</code>, <code>setup</code> and <code>help</code>; <code>check</code> now explains exactly which rule fired.</li>
                     <li class="added">Seasonal events with console countdowns and wishes (Christmas, Halloween, New Year, Easter and more) plus private admin join wishes on the day.</li>
                     <li class="added">Opt-in own-host connection blocking (<code>blockOwnHostConnections</code> / <code>ownHostIps</code>) for bots running on your own machine.</li>
                     <li class="added">After an update, the first start prints the changelog in the console exactly once; every startup ends with a Discord support line.</li>
                     <li class="changed">A broken <code>config.yml</code> no longer silently replaces your rules on reload — the previous settings stay active. Kick messages support <code>%player%</code>, <code>%country%</code>, <code>%asn%</code> placeholders.</li>
+                    <li class="added">Fixed Pumpkin WASI preview3 HTTP POST body streaming for Discord webhooks and aligned SemVer pre-release ordering in the Java update checker.</li>
                 </ul>
             </section>
 

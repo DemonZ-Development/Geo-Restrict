@@ -4,7 +4,7 @@
 
 GeoRestrict helps Minecraft server owners decide where connections may come from. It can use country codes, network ASNs and VPN/proxy signals, while keeping recent lookup results in a local cache.
 
-The same jar runs on Bukkit, Spigot, Paper, Purpur, Folia, BungeeCord, Waterfall and Velocity. The latest published version is **v2.1.0**; this checkout prepares the **v2.2.0** feature release (in-game stats/recent/validate/setup commands, structured block reasons, kick-message placeholders and built-in seasonal events). GeoRestrict targets Java 17 bytecode; use a newer Java runtime whenever your server platform requires one.
+The same jar runs on Bukkit, Spigot, Paper, Purpur, Folia, BungeeCord, Waterfall and Velocity. Current release: **v2.2.0** (in-game stats/recent/validate/setup commands, structured block reasons, kick-message placeholders, own-host blocking, and built-in seasonal events). GeoRestrict targets Java 17 bytecode; use a newer Java runtime whenever your server platform requires one.
 
 This checkout also builds separate **Fabric, Forge and NeoForge dedicated-server mods** for the requested Minecraft 1.20–26.4 range. See [mod installation and architecture](mods/README.md). These candidate mod builds are not published on Modrinth yet.
 
@@ -22,7 +22,7 @@ Sometimes a community only serves one region. Sometimes a server is being hit by
 - Manual lookup, cache, purge and reload commands
 - Standard aggregate bStats metrics; no player names or IP addresses are sent to bStats
 
-## Native Pumpkin support (2.1.0 candidate)
+## Native Pumpkin support
 
 Pumpkin has a self-contained Rust/WASI plugin in [`adapters/pumpkin`](adapters/pumpkin/README.md).
 It uses Pumpkin's native Java and Bedrock login events and includes its own
@@ -38,14 +38,12 @@ are not marketplace publications.
 
 GitHub Actions builds and tests the Java plugin, server adapters, native Pumpkin
 component and gateways on pull requests and pushes to `main`. Pushing a matching
-version tag such as `v2.1.0-rc.1` runs those checks and publishes a GitHub Release
-with binaries, full source, dependency notices and checksums. Incomplete or
-unmatched live evidence keeps the release marked as a prerelease. Read the
-[release workflow guide](.github/RELEASES.md) for tag and local Git sync instructions.
+version tag such as `v2.2.0-rc.1` runs those checks and publishes a GitHub Release
+with binaries, full source, dependency notices, release manifest, and checksums.
 
 ## Start here
 
-1. Download `georestrict-2.0.2.jar` from [Modrinth](https://modrinth.com/plugin/georestrict).
+1. Download `georestrict-2.2.0.jar` from [Modrinth](https://modrinth.com/plugin/georestrict).
 2. Put it in the server or proxy `plugins/` folder.
 3. Restart once so `plugins/GeoRestrict/config.yml` is created.
 4. Choose `BLOCKLIST` or `ALLOWLIST`, add the countries you need, then run `/georestrict reload`.
@@ -58,7 +56,7 @@ On a plugin-cache miss, the connecting IP is sent to the configured Worker. The 
 
 The Worker uses Cloudflare's Cache API by default, with a small bounded in-isolate memory cache. An optional KV binding is supported but deliberately disabled unless an operator configures it. Primary country and ASN lookups are powered by [IPinfo Lite](https://ipinfo.io/lite); the fallback server uses monthly [DB-IP Lite](https://db-ip.com/db/lite.php) Country and ASN data under CC BY 4.0.
 
-## Local player blocking (v2.1.0 patch)
+## Local player blocking
 
 Local addresses bypass geolocation because they have no geographic country. To reject local players, enable:
 

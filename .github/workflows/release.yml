@@ -34,21 +34,86 @@ jobs:
         with:
           pattern: release-*
           path: release-input
-      - name: Assemble release assets and checksums
+      - name: Assemble release assets, source archives and checksums
+        env:
+          VERSION: ${{ needs.checks.outputs.version }}
+          PRERELEASE: ${{ needs.checks.outputs.prerelease }}
         run: |
+          set -euo pipefail
+          rm -rf dist
           mkdir -p dist
-          find release-input -type f \( -name '*.jar' -o -name '*.wasm' \) -exec cp {} dist/ \;
+          find release-input -type f \( -name '*.jar' -o -name '*.wasm' -o -name 'pumpkin-notices.zip' \) -exec cp {} dist/ \;
           cp LICENSE CHANGELOG.md dist/
-          cd dist
-          sha256sum * > SHA256SUMS
+          git archive --format=zip --output="dist/georestrict-${VERSION}-full-source.zip" HEAD
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          import zipfile
+          from pathlib import Path
+
+          root = Path('.')
+          dist = root / 'dist'
+          version = os.environ['VERSION']
+          tag = os.environ['RELEASE_TAG']
+          prerelease = os.environ['PRERELEASE'].lower() == 'true'
+
+          for directory_name in ('worker', 'vps-gateway'):
+              archive_path = dist / f'georestrict-{directory_name}-{version}-source.zip'
+              with zipfile.ZipFile(archive_path, 'w', compression=zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
+                  for path in sorted((root / directory_name).rglob('*')):
+                      rel = path.relative_to(root)
+                      if (
+                          path.is_file()
+                          and not (set(rel.parts) & {'node_modules', '.wrangler', 'data', 'secrets', 'target'})
+                          and not path.name.endswith(('.env', '.log'))
+                      ):
+                          archive.write(path, str(rel))
+                  archive.write(root / 'LICENSE', 'LICENSE')
+
+          changelog = (root / 'CHANGELOG.md').read_text(encoding='utf-8')
+          heading = re.compile(rf'^## \[v?{re.escape(version)}\][^\n]*\n(.*?)(?=\n## |\Z)', re.M | re.S)
+          match = heading.search(changelog)
+          notes = match.group(1).strip() if match else f'GeoRestrict {tag}'
+          Path(os.environ['RUNNER_TEMP'], 'RELEASE_NOTES.md').write_text(notes + '\n', encoding='utf-8')
+
+          hashes = {}
+          for path in sorted(dist.iterdir()):
+              if path.is_file() and path.name != 'SHA256SUMS':
+                  hashes[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+
+          manifest = {
+              'tag': tag,
+              'version': version,
+              'prerelease': prerelease,
+              'wasiTarget': 'wasm32-wasip3',
+              'artifactSha256': hashes,
+          }
+          (dist / 'release-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+
+          sums = ''.join(
+              f'{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n'
+              for path in sorted(dist.iterdir())
+              if path.is_file() and path.name != 'SHA256SUMS'
+          )
+          (dist / 'SHA256SUMS').write_text(sums, encoding='utf-8')
+          PY
       - name: Stage assets and publish the completed release
         env:
           GH_REPO: ${{ github.repository }}
+          PRERELEASE: ${{ needs.checks.outputs.prerelease }}
         run: |
           set -euo pipefail
+          notes_file="$RUNNER_TEMP/RELEASE_NOTES.md"
           existing=$(gh release list --limit 100 --json tagName,isDraft --jq ".[] | select(.tagName == \"$RELEASE_TAG\") | .isDraft")
+          if [ "$existing" = "false" ]; then
+            echo "::notice::This tag already has a published release; its assets will not be overwritten."
+            exit 0
+          fi
           if [ -z "$existing" ]; then
-            gh release create "$RELEASE_TAG" --verify-tag --title "GeoRestrict $RELEASE_TAG" --notes "Release $RELEASE_TAG"
+            gh release create "$RELEASE_TAG" --verify-tag --draft --title "GeoRestrict $RELEASE_TAG" --notes-file "$notes_file"
           fi
           mapfile -t assets < <(find dist -maxdepth 1 -type f -print | sort)
           gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+          gh release edit "$RELEASE_TAG" --draft=false --prerelease="$PRERELEASE" --notes-file "$notes_file"

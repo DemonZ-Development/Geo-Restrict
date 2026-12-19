@@ -15,6 +15,9 @@ on:
       version:
         description: Validated source version
         value: ${{ jobs.metadata.outputs.version }}
+      prerelease:
+        description: Whether the release tag is a SemVer prerelease
+        value: ${{ jobs.metadata.outputs.prerelease }}
 
 permissions:
   contents: read
@@ -24,6 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -34,7 +38,81 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.release_tag || '' }}
         run: |
-          python3 -c "import xml.etree.ElementTree as ET, os; v = ET.parse('pom.xml').getroot().find('{*}version').text; open(os.environ['GITHUB_OUTPUT'], 'a').write(f'version={v}\n'); print(f'Version: {v}')"
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import tomllib
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root = Path('.')
+          version = ET.parse(root / 'pom.xml').getroot().find('{*}version').text
+          if not re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', version):
+              raise SystemExit(f'Invalid numeric source version: {version}')
+
+          checks = {}
+          test_root = ET.parse(root / 'test/pom.xml').getroot()
+          checks['test/pom.xml'] = test_root.find('{*}version').text
+          for dep in test_root.findall('.//{*}dependency'):
+              if (dep.findtext('{*}groupId') == 'zip.linuxaddict.georestrict'
+                      and dep.findtext('{*}artifactId') == 'georestrict'):
+                  checks['test/pom.xml dependency'] = dep.findtext('{*}version')
+
+          for path in [*sorted((root / 'mods').rglob('pom.xml')), root / 'test/live/mod-fixture/pom.xml']:
+              if 'target' in path.parts:
+                  continue
+              el = ET.parse(path).getroot()
+              declared = el.find('{*}version')
+              if declared is None:
+                  declared = el.find('{*}parent/{*}version')
+              checks[str(path)] = declared.text if declared is not None else None
+
+          for directory in ('worker', 'vps-gateway'):
+              pkg = json.loads((root / directory / 'package.json').read_text(encoding='utf-8'))
+              lock = json.loads((root / directory / 'package-lock.json').read_text(encoding='utf-8'))
+              checks[f'{directory}/package.json'] = pkg['version']
+              checks[f'{directory}/package-lock.json'] = lock['version']
+              checks[f'{directory}/package-lock.json root'] = lock['packages']['']['version']
+
+          checks['docs/package.json'] = json.loads((root / 'docs/package.json').read_text(encoding='utf-8'))['version']
+          wrangler = (root / 'worker/wrangler.toml').read_text(encoding='utf-8')
+          gw_match = re.search(r'^GATEWAY_VERSION\s*=\s*"([^"]+)"', wrangler, re.M)
+          checks['worker/wrangler.toml'] = gw_match.group(1) if gw_match else None
+
+          checks['adapters/pumpkin/Cargo.toml'] = tomllib.loads((root / 'adapters/pumpkin/Cargo.toml').read_text(encoding='utf-8'))['package']['version']
+          cargo_lock = tomllib.loads((root / 'adapters/pumpkin/Cargo.lock').read_text(encoding='utf-8'))
+          checks['adapters/pumpkin/Cargo.lock'] = next((p['version'] for p in cargo_lock['package'] if p['name'] == 'georestrict-pumpkin'), None)
+
+          for name in ('plugin.yml', 'bungee.yml'):
+              text = (root / 'src/main/resources' / name).read_text(encoding='utf-8')
+              match = re.search(r'^version:\s*["\']?([^\s"\']+)', text, re.M)
+              checks[name] = match.group(1) if match else None
+          checks['velocity-plugin.json'] = json.loads((root / 'src/main/resources/velocity-plugin.json').read_text(encoding='utf-8'))['version']
+          plugin_info = (root / 'src/main/java/zip/linuxaddict/georestrict/PluginInfo.java').read_text(encoding='utf-8')
+          pi_match = re.search(r'VERSION\s*=\s*"([^"]+)"', plugin_info)
+          checks['PluginInfo.VERSION'] = pi_match.group(1) if pi_match else None
+
+          mismatches = [f'{k}={v}' for k, v in checks.items() if v != version]
+          if mismatches:
+              raise SystemExit('Version mismatch: ' + ', '.join(mismatches))
+
+          tag = os.environ.get('RELEASE_TAG', '').strip()
+          prerelease = False
+          if tag:
+              match = re.fullmatch(r'v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?', tag)
+              if not match or match.group(1) != version:
+                  raise SystemExit(f'Tag {tag} does not match source version v{version}')
+              if match.group(2):
+                  if any(p.isdigit() and len(p) > 1 and p[0] == '0' for p in match.group(2).split('.')):
+                      raise SystemExit(f'Invalid leading zero in prerelease tag: {tag}')
+                  prerelease = True
+
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              out.write(f'version={version}\n')
+              out.write(f'prerelease={str(prerelease).lower()}\n')
+          print(f'Validated version {version} (prerelease={prerelease})')
+          PY
 
   java-plugin:
     needs: metadata
@@ -105,18 +183,61 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: wasm32-wasip2
+          targets: wasm32-wasip3
           components: rustfmt
       - name: Check source formatting
         run: cargo fmt --manifest-path adapters/pumpkin/Cargo.toml --check
       - name: Test native admission rules
         run: cargo test --locked --manifest-path adapters/pumpkin/Cargo.toml --lib
       - name: Build native Pumpkin component
-        run: cargo build --locked --release --target wasm32-wasip2 --manifest-path adapters/pumpkin/Cargo.toml
-      - name: Prepare native component
+        run: cargo build --locked --release --target wasm32-wasip3 --manifest-path adapters/pumpkin/Cargo.toml
+      - name: Prepare native component and notices
+        env:
+          VERSION: ${{ needs.metadata.outputs.version }}
         run: |
           mkdir -p "$RUNNER_TEMP/pumpkin-artifacts"
-          cp adapters/pumpkin/target/wasm32-wasip2/release/georestrict_pumpkin.wasm "$RUNNER_TEMP/pumpkin-artifacts/"
+          cp adapters/pumpkin/target/wasm32-wasip3/release/georestrict_pumpkin.wasm "$RUNNER_TEMP/pumpkin-artifacts/georestrict-pumpkin-${VERSION}.wasm"
+          cargo metadata --locked --filter-platform wasm32-wasip3 --format-version 1 --manifest-path adapters/pumpkin/Cargo.toml > "$RUNNER_TEMP/pumpkin-metadata.json"
+          python3 - <<'PY'
+          import json
+          import os
+          import zipfile
+          from pathlib import Path
+
+          meta = json.loads(Path(os.environ['RUNNER_TEMP'], 'pumpkin-metadata.json').read_text(encoding='utf-8'))
+          resolved = {node['id'] for node in meta['resolve']['nodes']}
+          root_id = meta['resolve']['root']
+          rows = [
+              '# Locked Pumpkin dependency notices',
+              '',
+              'Includes build dependencies. Corresponding crate sources and checksums are listed in Cargo.lock.',
+              '',
+              '| Crate | Version | License | Source |',
+              '|---|---|---|---|',
+          ]
+          out_path = Path(os.environ['RUNNER_TEMP'], 'pumpkin-artifacts', 'pumpkin-notices.zip')
+          with zipfile.ZipFile(out_path, 'w', compression=zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
+              for pkg in sorted(meta['packages'], key=lambda p: (p['name'], p['version'])):
+                  if pkg['id'] not in resolved or pkg['id'] == root_id:
+                      continue
+                  name = pkg['name']
+                  ver = pkg['version']
+                  lic = pkg.get('license') or 'UNKNOWN'
+                  repo = pkg.get('repository') or pkg.get('homepage') or pkg.get('source') or ''
+                  rows.append(f'| {name} | {ver} | {lic} | {repo} |')
+                  folder = Path(pkg['manifest_path']).parent
+                  license_files = [
+                      p for p in sorted(folder.iterdir())
+                      if p.is_file() and any(w in p.name.upper() for w in ('LICENSE', 'COPYING', 'COPYRIGHT', 'NOTICE'))
+                  ]
+                  if pkg.get('license_file'):
+                      explicit = folder / pkg['license_file']
+                      if explicit.is_file() and explicit not in license_files:
+                          license_files.append(explicit)
+                  for lf in license_files:
+                      archive.writestr(f'licenses/{name}-{ver}/{lf.name}', lf.read_bytes())
+              archive.writestr('THIRD_PARTY_NOTICES.md', '\n'.join(rows) + '\n')
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: release-pumpkin

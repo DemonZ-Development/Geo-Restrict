@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [v2.2.0] - 2026-12-12
+## [v2.2.0] - 2026-12-19
 
 ### Added
 - **Admin commands for everyday questions**: `stats` (allowed/blocked counts by reason, cache hit rate, gateway errors/timeouts, latency; `stats reset` zeroes it), `recent [n]` (last allow/block decisions, IPs masked by default), `validate` (checks `config.yml` for typos without applying anything), `testdiscord` (sends a sample alert through the configured webhook), `setup` (plain-language setup checklist from the active config) and `help`.
@@ -21,8 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Safer config reload**: a `config.yml` that fails to parse no longer silently replaces your rules with defaults on reload (or via the file watchers); the previous settings stay active and the error is reported. Run `/georestrict validate` to diagnose. Config schema v7 adds the `logging:` and `events:` sections by auto-migration; bare ASN numbers (`15169`) are normalized to `AS15169`.
 
+### Fixed
+- **Pumpkin outbound HTTP POST bodies**: the WASI preview3 HTTP client in `adapters/pumpkin` now streams request bodies concurrently with `send`, so Discord webhook POST requests no longer send an empty body.
+- **Pumpkin startup ordering**: update checks now run after registering login event handlers and commands so slow feeds cannot delay admission setup.
+- **Pre-release SemVer ordering**: Java `UpdateChecker` now orders pre-release identifiers numerically (`rc.2 < rc.10`) and ignores `+build` metadata, matching the Pumpkin adapter.
+- **BungeeCord/Velocity lookup-failure placeholders**: exception fallbacks for `kickMessageLookupFailure` now apply `%player%` placeholders, matching Bukkit.
+
 ### Compatibility
-- Minecraft **26.4** is supported across the plugin jar, Fabric/Forge/NeoForge mods and the Pumpkin adapter (plugin-api `0.3.0+26.4-26.70`); 26.4.x patch releases (e.g. 26.4.1) are covered by the same ranges. Folia 26.4 upstream builds were not yet published at release time and are recorded as an upstream gap in the live matrix.
+- Minecraft **26.4** is supported across the plugin jar, Fabric/Forge/NeoForge mods and the Pumpkin adapter (plugin-api `0.3.0+26.4-26.70`, built for `wasm32-wasip3`); 26.4.x patch releases (e.g. 26.4.1) are covered by the same ranges. Folia 26.4 upstream builds were not yet published at release time and are recorded as an upstream gap in the live matrix.
 - Additive only: existing config keys, kick messages and API methods keep working. Commands/events are shared by the Java surfaces; the Pumpkin adapter implements the update checker natively.
 
 ---

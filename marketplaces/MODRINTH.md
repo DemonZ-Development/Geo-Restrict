@@ -39,7 +39,7 @@ You do not need to enable every feature on day one. Country rules are enough for
 
 ## When a lookup fails
 
-v2.1.0 blocks by default when the cache is empty and the lookup service is unavailable. The player receives your `kickMessageLookupFailure`. Set `blockOnLookupFailure: false` if keeping the server reachable during an outage matters more than strict filtering.
+GeoRestrict blocks by default when the cache is empty and the lookup service is unavailable. The player receives your `kickMessageLookupFailure`. Set `blockOnLookupFailure: false` if keeping the server reachable during an outage matters more than strict filtering.
 
 ## Live Statistics
 

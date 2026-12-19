@@ -1,6 +1,6 @@
 ![GeoRestrict geographic access rules for Minecraft](https://georestrict-docs.pages.dev/assets/georestrict-banner.png?rev=20260714g)
 
-# GeoRestrict v2.0.2
+# GeoRestrict v2.2.0
 
 You should not need a security dashboard, a paid subscription, and an afternoon of tutorials just to respond to repeated connections from one network.
 

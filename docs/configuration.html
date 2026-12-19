@@ -166,7 +166,7 @@
                         <tr><td><code>lookupThreads</code></td><td>int 1–32</td><td><code>4</code></td><td>Background lookup threads. Changing this setting requires a restart.</td></tr>
                         <tr><td><code>maxCacheEntries</code></td><td>int</td><td><code>100000</code></td><td>Hard cap. Oldest entries are evicted past this. <code>0</code> = no cap.</td></tr>
                         <tr><td><code>countryMode</code></td><td>enum</td><td><code>BLOCKLIST</code></td><td>ALLOWLIST / BLOCKLIST / DISABLED.</td></tr>
-                        <tr><td><code>countries</code></td><td>list</td><td>CN, RU, KP, IR</td><td>ISO-3166 alpha-2. Case is normalized. In BLOCKLIST mode, <code>LOCAL</code> also rejects loopback/LAN players in v2.1.0.</td></tr>
+                        <tr><td><code>countries</code></td><td>list</td><td>CN, RU, KP, IR</td><td>ISO-3166 alpha-2. Case is normalized. In BLOCKLIST mode, <code>LOCAL</code> also rejects loopback/LAN players since v2.1.0.</td></tr>
                         <tr><td><code>asnMode</code></td><td>enum</td><td><code>DISABLED</code></td><td>ALLOWLIST / BLOCKLIST / DISABLED. Auto-disables if <code>asns</code> is empty.</td></tr>
                         <tr><td><code>asns</code></td><td>list</td><td><code>[]</code></td><td>AS numbers, e.g. <code>AS16276</code>. With or without prefix is fine.</td></tr>
                         <tr><td><code>vpnCheckEnabled</code></td><td>bool</td><td><code>true</code></td><td>Enable ISP keyword + boolean flag checks.</td></tr>
@@ -246,7 +246,7 @@
             </div>
 
             <h2 class="fade-in">Blocking local players</h2>
-            <p class="fade-in">In v2.1.0, set <code>blockLocalConnections: true</code>, or add <code>LOCAL</code> to a country <code>BLOCKLIST</code>. Reload, then run <code>/georestrict check 127.0.0.1</code>: it should report <code>Allowed: No</code> and <code>Country: LOCAL</code>. Addresses are detected automatically; no fixed player IP list is required.</p>
+            <p class="fade-in">Since v2.1.0, set <code>blockLocalConnections: true</code>, or add <code>LOCAL</code> to a country <code>BLOCKLIST</code>. Reload, then run <code>/georestrict check 127.0.0.1</code>: it should report <code>Allowed: No</code> and <code>Country: LOCAL</code>. Addresses are detected automatically; no fixed player IP list is required.</p>
             <p class="fade-in">The rule covers loopback, LAN, link-local, IPv6 unique-local and unspecified addresses, including mapped IPv4 and scoped IPv6. Other reserved ranges retain their previous behavior. Local rejection uses no geolocation request or geo-cache entry; public players keep their normal rules. Bukkit operators, permission bypasses and Floodgate full bypasses still apply to joins.</p>
             <p class="fade-in">On a proxy network, enable blocking on the public-facing BungeeCord/Velocity instance, or configure trusted player IP forwarding before enabling it on the backend. Keep both local-denial options off on a backend that only sees a local proxy/Geyser IP, since it cannot distinguish remote players from local ones. Existing <code>LOCAL</code> blocklist entries start taking effect after upgrading.</p>
 

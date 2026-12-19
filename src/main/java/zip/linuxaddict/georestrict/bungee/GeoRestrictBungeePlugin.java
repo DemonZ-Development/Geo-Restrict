@@ -153,7 +153,8 @@ public class GeoRestrictBungeePlugin extends Plugin implements Listener {
                         if (config.blockOnLookupFailure) {
                             event.setCancelled(true);
                             event.setCancelReason(TextComponent.fromLegacyText(
-                                CommandHandler.legacy(config.kickMessageLookupFailure)));
+                                CommandHandler.legacy(GeoRestrictService.applyPlaceholders(
+                                    config.kickMessageLookupFailure, null, name))));
                         }
                         return;
                     }

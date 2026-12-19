@@ -10,7 +10,7 @@ displayTest="IGNORE_ALL_VERSION"
 modId="georestrict"
 mandatory=true
 type="required"
-versionRange="[2.1.0,)"
+versionRange="[2.2.0,)"
 ordering="AFTER"
 side="SERVER"
 [[mixins]]

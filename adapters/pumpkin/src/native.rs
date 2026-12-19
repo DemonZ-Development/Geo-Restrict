@@ -69,7 +69,8 @@ async fn fetch_latest_update(config: &Config) -> Option<String> {
     }
     let mut modrinth_latest = None;
     if mode == "auto" || mode == "modrinth" {
-        let url = "https://api.modrinth.com/v2/project/georestrict/version?loaders=%5B%22pumpkin%22%5D";
+        let url =
+            "https://api.modrinth.com/v2/project/georestrict/version?loaders=%5B%22pumpkin%22%5D";
         if let Ok((200, bytes)) = http::request(http::method_get(), url, "", &[], timeout).await {
             modrinth_latest = parse_modrinth_latest(&String::from_utf8_lossy(&bytes));
         }
@@ -96,14 +97,13 @@ async fn lookup(config: &Config, ip: &str) -> Result<Geo, String> {
                 .unwrap_or_default()
         });
         let ttl = config.cache_ttl_days.saturating_mul(86400);
-        if let Some(entry) = entries.get(ip) {
-            if ttl > 0
-                && entry.stored <= now()
-                && now().saturating_sub(entry.stored) < ttl
-                && !entry.geo.country_code.trim().is_empty()
-            {
-                return Ok(entry.geo.clone());
-            }
+        if let Some(entry) = entries.get(ip)
+            && ttl > 0
+            && entry.stored <= now()
+            && now().saturating_sub(entry.stored) < ttl
+            && !entry.geo.country_code.trim().is_empty()
+        {
+            return Ok(entry.geo.clone());
         }
         entries.remove(ip);
     }
@@ -393,20 +393,15 @@ impl Plugin for GeoRestrict {
         if !config.exists() {
             let yaml = serde_yaml_ng::to_string(&Config::default())
                 .map_err(|_| "Cannot encode default config")?;
-            std::fs::write(&config,format!("# GeoRestrict 2.2.0 — native Pumpkin plugin. No Java bridge required.\n# Local blocking is opt-in. Enforce it where real player addresses are visible.\n{yaml}{}", include_str!("discord-defaults.yml"))).map_err(|_| "Cannot create config.yml")?;
-        }
-        match settings() {
-            Ok(config) => {
-                if config.update_check {
-                    if let Some(latest) = fetch_latest_update(&config).await {
-                        eprintln!(
-                            "GeoRestrict update available: {latest} (current {})",
-                            env!("CARGO_PKG_VERSION")
-                        );
-                    }
-                }
-            }
-            Err(error) => eprintln!("GeoRestrict configuration error: {error}"),
+            std::fs::write(
+                &config,
+                format!(
+                    "# GeoRestrict {} — native Pumpkin plugin. No Java bridge required.\n# Local blocking is opt-in. Enforce it where real player addresses are visible.\n{yaml}{}",
+                    env!("CARGO_PKG_VERSION"),
+                    include_str!("discord-defaults.yml")
+                ),
+            )
+            .map_err(|_| "Cannot create config.yml")?;
         }
         context.register_event_handler::<AsyncPlayerPreLoginEvent, _>(
             PreLogin,
@@ -446,6 +441,19 @@ impl Plugin for GeoRestrict {
             "GeoRestrict native admission enabled ({})",
             env!("CARGO_PKG_VERSION")
         );
+        match settings() {
+            Ok(config) => {
+                if config.update_check
+                    && let Some(latest) = fetch_latest_update(&config).await
+                {
+                    eprintln!(
+                        "GeoRestrict update available: {latest} (current {})",
+                        env!("CARGO_PKG_VERSION")
+                    );
+                }
+            }
+            Err(error) => eprintln!("GeoRestrict configuration error: {error}"),
+        }
         Ok(())
     }
 }
