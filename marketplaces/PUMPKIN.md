@@ -1,98 +1,43 @@
-![GeoRestrict for Pumpkin](https://georestrict-docs.pages.dev/assets/georestrict-banner.png?rev=20260714g)
-
+[![GeoRestrict](https://georestrict-docs.pages.dev/assets/georestrict-banner.webp?rev=20261220a)](https://demonz.org)
 # GeoRestrict for Pumpkin
 
-**High-performance native Rust/WASI geographic access control, ASN filtering, and VPN detection for Pumpkin servers.**
+GeoRestrict for Pumpkin is a native Rust WebAssembly (`wasm32-wasip3`) access control plugin for [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin). It filters Java and Bedrock joins by country, ASN, VPN or proxy flags, and local addresses inside Pumpkin's runtime with no Java bridge required.
 
-GeoRestrict for Pumpkin is a self-contained WebAssembly (WASI) component built directly for the [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin) high-performance Minecraft server implementation. It executes inside Pumpkin's WASI runtime without requiring Java, a JVM bridge, a Bukkit shim, or an external sidecar daemon.
+It is:
 
----
+* **native WASI** - compiled against `pumpkin-plugin-api` (`0.3.0+26.4-26.70`) for direct execution inside Pumpkin.
+* **dual-edition** - checks Java joins on `AsyncPlayerPreLoginEvent` and native Bedrock joins on `PlayerLoginEvent` using socket IPs from Pumpkin's events.
+* **local-first** - caches lookups in `plugins/data/georestrict/cache.json` (30-day TTL, 100,000-entry default cap).
+* **configurable** - supports `BLOCKLIST`, `ALLOWLIST`, and `DISABLED` country/ASN modes, editable VPN keywords, and custom kick messages.
+* **predictable on outages** - blocks uncached joins when the gateway fails (`blockOnLookupFailure: true`); flip it to `false` to fail open.
+* **free and open source** - licensed under GPL-3.0-or-later with full source code on GitHub.
 
-## Capabilities
+### Also Included
 
-- **Native Rust WASI Component**: Compiled to `wasm32-wasip3` using Pumpkin's native plugin API (`pumpkin-plugin-api`).
-- **Dual Java & Bedrock Admission**:
-  - Intercepts Java players via `AsyncPlayerPreLoginEvent`.
-  - Intercepts native Bedrock players via `PlayerLoginEvent`.
-  - Socket IP addresses are resolved directly from Pumpkin's connection events (never from client-manipulated handshake hostnames).
-- **Local Connection Filtering**:
-  - Opt-in `blockLocalConnections: true` rejects loopback (`127.0.0.1`), RFC1918 private LAN, link-local, and unique-local IPv6 before any gateway request occurs.
-  - Adding `LOCAL` to a country `BLOCKLIST` evaluates and rejects local connections with your custom `kickMessageCountry`.
-- **Geographic & Network Rules**:
-  - ISO 3166-1 alpha-2 country `ALLOWLIST` or `BLOCKLIST`.
-  - Autonomous System Number (ASN) allowlists and blocklists.
-  - ISP keyword heuristics and datacenter / proxy flags.
-- **Local Persistence & Caching**:
-  - Bounded local JSON cache stored in `plugins/data/georestrict/cache.json`.
-  - Configurable `cacheTtlDays` and `maxCacheEntries`.
-  - Local decisions and cached hits never stall player admission.
-- **Native Commands & Permissions**:
-  - Commands: `/gr info`, `/gr reload`, `/gr check <ip>`, `/gr cache clear` (with `/georestrict` alias).
-  - Permission: `georestrict:admin` (granted to server operators by default).
-- **Discord Notifications**:
-  - Webhook delivery for blocked connection attempts with IP masking enabled by default.
-  - Fail-safe non-blocking HTTP dispatch.
+* **Local filtering** - `blockLocalConnections` defaults to `false`; adding `LOCAL` to a country `BLOCKLIST` also blocks loopback, LAN, link-local, and unique-local IPv6 joins with `kickMessageCountry`.
+* **Commands and permission** - `/gr info`, `/gr reload`, `/gr check <ip>`, and `/gr cache clear` (aliased to `/georestrict`), gated by `georestrict:admin` (default op level 3).
+* **Discord webhooks** - off by default (`discord.webhook: ""`). Denied joins post asynchronously with `maskIp: true` and `logAllowed: false`.
+* **Required WASI permissions** - requests `fs.read.data`, `fs.write.data`, and `http.outbound`. For headless servers, pre-approve them in `pumpkin.toml` under `[plugins.overrides."georestrict"]`.
 
----
+For full configuration details, see the [Configuration Guide](https://georestrict-docs.pages.dev/configuration).
 
-## Installation
+### Quick Start
+1. Place `georestrict-pumpkin-2.2.0.wasm` into Pumpkin's `plugins/` folder.
+2. Start Pumpkin once (or add `allowed_permissions = ["fs.read.data", "fs.write.data", "http.outbound"]` under `[plugins.overrides."georestrict"]` in `pumpkin.toml` for headless startup).
+3. Edit the generated `plugins/data/georestrict/config.yml` (defaults: country `BLOCKLIST` of `CN`, `RU`, `KP`, `IR`; `asnMode: DISABLED`; `vpnCheckEnabled: true`; `updateCheck: true`).
+4. Changes apply automatically on the next join, or run `/gr reload` and test with `/gr check <ip>`.
 
-1. Download **`georestrict-pumpkin-2.2.0.wasm`** from the [GitHub Releases](https://github.com/DemonZ-Development/Geo-Restrict/releases/tag/v2.2.0) or [DemonZ Development](https://demonz.org/projects/georestrict).
-2. Place `georestrict-pumpkin-2.2.0.wasm` into your Pumpkin server's `plugins/` directory:
-   ```text
-   pumpkin/
-   ├── plugins/
-   │   └── georestrict-pumpkin-2.2.0.wasm
-   ```
-3. Start Pumpkin. The server will request permission grants:
-   - **Own-folder filesystem access** (for `plugins/data/georestrict/` configuration and cache).
-   - **Outbound HTTP access** (for querying the lookup gateway and optional Discord webhooks).
-4. Edit the generated configuration file at `plugins/data/georestrict/config.yml`.
-5. Configuration changes take effect on the next player join, or immediately with `/gr reload`.
-
----
-
-## Minimal Configuration Example
-
-```yaml
-countryMode: "BLOCKLIST"
-countries:
-  - "CN"
-  - "RU"
-  - "LOCAL"
-
-vpnCheckEnabled: true
-blockLocalConnections: false
-
-kickMessageCountry: "Connections from your region are not permitted."
-kickMessageVpn: "VPN and proxy connections are not permitted on this server."
-kickMessageLocalConnection: "Local and loopback connections are not permitted."
-
-gatewayUrl: "https://geoprotect.demonzdevelopment-e64.workers.dev/"
-cacheTtlDays: 30
-maxCacheEntries: 100000
-```
-
----
-
-## Building from Source
-
-To compile the WASI component from source:
-
+Build from source with:
 ```bash
 rustup target add wasm32-wasip3
 cargo build --locked --release --target wasm32-wasip3 --manifest-path adapters/pumpkin/Cargo.toml
 ```
 
-The compiled WASI component is output to:
-`adapters/pumpkin/target/wasm32-wasip3/release/georestrict_pumpkin.wasm`
+### Useful Links
+For the latest builds and quick updates, head to [demonz.org](https://demonz.org).
 
----
+Full setup guides and policy details live on the [wiki](https://georestrict-docs.pages.dev/), [Privacy Policy](https://georestrict-docs.pages.dev/privacy), and [Terms](https://georestrict-docs.pages.dev/terms).
 
-## Project Links & Support
+Support is available on [Discord](https://discord.com/invite/GYsTt96ypf). If something is unclear or you need help with setup, that is the fastest place to ask.
 
-- **DemonZ Development**: [demonz.org](https://demonz.org/)
-- **Documentation**: [georestrict-docs.pages.dev](https://georestrict-docs.pages.dev/)
-- **GitHub Repository**: [DemonZ-Development/Geo-Restrict](https://github.com/DemonZ-Development/Geo-Restrict)
-- **Discord Support**: [discord.gg/GYsTt96ypf](https://discord.com/invite/GYsTt96ypf)
-- **License**: [GPL-3.0-or-later](https://github.com/DemonZ-Development/Geo-Restrict/blob/main/LICENSE)
+If you run into a bug, please [open an issue on GitHub](https://github.com/DemonZ-Development/Geo-Restrict/issues).
