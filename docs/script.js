@@ -43,7 +43,7 @@ function initIcons() {
 function initBrand() {
   document.querySelectorAll('.sidebar-logo').forEach(brand => {
     if (brand.querySelector('img')) return;
-    brand.innerHTML = '<img src="assets/georestrict-icon-v2.png?rev=20260715a" alt=""><b>GeoRestrict</b><span>Field guide</span>';
+    brand.innerHTML = '<picture><source srcset="assets/georestrict-icon.webp?rev=20261220a" type="image/webp" media="(prefers-reduced-motion: no-preference)"><img src="assets/georestrict-icon.png?rev=20261220a" alt="" width="48" height="48"></picture><b>GeoRestrict</b><span>Field guide</span>';
   });
   document.querySelector('.sidebar')?.setAttribute('aria-label', 'Documentation');
 }
