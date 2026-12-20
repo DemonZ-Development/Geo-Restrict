@@ -1,0 +1,66 @@
+name: Bug Report
+description: Report a crash, false block, bypass, or unexpected behavior in GeoRestrict
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not post private player IPs, gateway tokens, or security vulnerabilities in public issues. Report security issues privately to demonzdevelopment@gmail.com.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Paper / Purpur / Spigot / Bukkit
+        - Folia
+        - Velocity
+        - BungeeCord / Waterfall
+        - Fabric
+        - Forge
+        - NeoForge
+        - Sponge
+        - Geyser
+        - Pumpkin (WASI)
+        - Standalone (admission / gateway)
+        - Cloudflare Worker / fallback gateway
+        - Docs / Website
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: GeoRestrict version
+      placeholder: "2.2.0"
+    validations:
+      required: true
+  - type: input
+    id: platform_version
+    attributes:
+      label: Server / runtime and Java or Rust version
+      placeholder: "Paper 26.4.1, Java 25"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the actual behavior and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Set ...
+        2. Start server
+        3. Connect / run /georestrict check ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or redacted config
+      description: Remove tokens, webhook URLs, and real player IPs before pasting.
+      render: text

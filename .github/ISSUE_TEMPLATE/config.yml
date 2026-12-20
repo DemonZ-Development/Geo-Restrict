@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Discord Support
+    url: https://discord.com/invite/GYsTt96ypf
+    about: Ask setup, configuration, and troubleshooting questions.
+  - name: Documentation
+    url: https://georestrict-docs.pages.dev/
+    about: Read installation, command, configuration, and troubleshooting guides.
+  - name: Security & Private Contact
+    url: mailto:demonzdevelopment@gmail.com
+    about: Report vulnerabilities or private matters directly by email.
