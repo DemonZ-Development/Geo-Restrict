@@ -61,6 +61,7 @@ async fn send_with_body(
     let mut send_fut = pin!(wasi::http::client::send(request));
     let mut write_fut = pin!(async move {
         let _ = writer.write_all(payload).await;
+        drop(writer);
     });
     let mut write_done = false;
     poll_fn(|cx| {
@@ -97,6 +98,10 @@ pub async fn request(
     }
     if !body.is_empty() {
         header_entries.push(("content-type".to_string(), b"application/json".to_vec()));
+        header_entries.push((
+            "content-length".to_string(),
+            body.len().to_string().into_bytes(),
+        ));
     }
     let headers = Fields::from_list(&header_entries).map_err(|_| "Invalid header".to_string())?;
     let options = RequestOptions::new();

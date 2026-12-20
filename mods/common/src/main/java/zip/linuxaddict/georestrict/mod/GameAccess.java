@@ -139,9 +139,20 @@ public final class GameAccess {
         throw failure("login disconnect", null);
     }
 
+    public static boolean hasCommandDispatcher(Object server) {
+        Object commands = getter(server, "net.minecraft.commands.Commands", "net.minecraft.class_2170");
+        return findGetter(commands, "com.mojang.brigadier.CommandDispatcher") != null;
+    }
+
     public static Object commandDispatcher(Object server) {
         Object commands = getter(server, "net.minecraft.commands.Commands", "net.minecraft.class_2170");
         return getter(commands, "com.mojang.brigadier.CommandDispatcher");
+    }
+
+    public static Object commandServer(Object source) {
+        if (source == null) return null;
+        Method method = findGetter(source, "net.minecraft.server.MinecraftServer");
+        return method == null ? null : invoke(method, source);
     }
 
     @SuppressWarnings("unchecked")
@@ -154,20 +165,28 @@ public final class GameAccess {
             }
         }
         Object commands = getter(server, "net.minecraft.commands.Commands", "net.minecraft.class_2170");
-        for (String fieldName : List.of("LEVEL_GAMEMASTERS", "field_31839")) {
-            try {
-                Field field = commands.getClass().getField(fieldName);
-                Object requirement = field.get(null);
-                for (Method method : commands.getClass().getMethods()) {
-                    if (Modifier.isStatic(method.getModifiers()) && method.getParameterCount() == 1
-                        && method.getParameterTypes()[0] == field.getType()
-                        && Predicate.class.isAssignableFrom(method.getReturnType())) {
-                        return ((Predicate<Object>) invoke(method, null, requirement)).test(source);
+        List<Class<?>> levelOwners = new ArrayList<>();
+        levelOwners.add(commands.getClass());
+        try {
+            levelOwners.add(Class.forName("net.minecraft.commands.CommandPermissionLevels"));
+        } catch (ClassNotFoundException ignored) {
+        }
+        for (Class<?> owner : levelOwners) {
+            for (String fieldName : List.of("LEVEL_GAMEMASTERS", "field_31839")) {
+                try {
+                    Field field = owner.getField(fieldName);
+                    Object requirement = field.get(null);
+                    for (Method method : commands.getClass().getMethods()) {
+                        if (Modifier.isStatic(method.getModifiers()) && method.getParameterCount() == 1
+                            && method.getParameterTypes()[0] == field.getType()
+                            && Predicate.class.isAssignableFrom(method.getReturnType())) {
+                            return ((Predicate<Object>) invoke(method, null, requirement)).test(source);
+                        }
                     }
+                } catch (NoSuchFieldException ignored) {
+                } catch (ReflectiveOperationException error) {
+                    throw failure("native command permissions", error);
                 }
-            } catch (NoSuchFieldException ignored) {
-            } catch (ReflectiveOperationException error) {
-                throw failure("native command permissions", error);
             }
         }
         throw failure("native command permissions", null);
@@ -248,7 +267,7 @@ public final class GameAccess {
         throw failure("field " + String.join(",", names), null);
     }
 
-    private static Object getter(Object target, String... resultTypes) {
+    private static Method findGetter(Object target, String... resultTypes) {
         Method found = null;
         for (Method method : target.getClass().getMethods()) {
             if (method.getParameterCount() == 0 && typeName(method.getReturnType(), resultTypes)) {
@@ -258,6 +277,11 @@ public final class GameAccess {
                 found = method;
             }
         }
+        return found;
+    }
+
+    private static Object getter(Object target, String... resultTypes) {
+        Method found = findGetter(target, resultTypes);
         if (found != null) return invoke(found, target);
         throw failure("getter " + String.join(",", resultTypes), null);
     }

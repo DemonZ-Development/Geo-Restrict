@@ -107,6 +107,7 @@ fi
 
 log "Installing mineflayer"
 cp "$REPO/test/codespace-bot/bot.mjs" "$BOTDIR/bot.mjs"
+cp "$REPO/test/codespace-bot/probe.py" "$BOTDIR/probe.py"
 if [ ! -d "$BOTDIR/node_modules/mineflayer" ]; then
   (cd "$BOTDIR" && npm init -y >/dev/null 2>&1 && timeout 600 npm install mineflayer@latest --no-audit --no-fund && timeout 300 npm install minecraft-data@latest --no-audit --no-fund) >> "$WORK/npm-mineflayer.log" 2>&1 || log "mineflayer install issue; see $WORK/npm-mineflayer.log"
 fi
@@ -233,6 +234,52 @@ run_bot() {
   return $code
 }
 
+run_probe() {
+  local name="$1"
+  shift
+  local out="$WORK/probe-$name.log"
+  log "Protocol probe $name: python3 probe.py $*"
+  timeout 60 python3 "$BOTDIR/probe.py" "$@" > "$out" 2>&1
+  local code=$?
+  cat "$out"
+  return $code
+}
+
+check_mod_logs() {
+  local name="$1"
+  local dir="$2"
+  if grep -q "Unsupported Minecraft runtime operation" "$dir/server.log" 2>/dev/null; then
+    record FAIL "$name-runtime-errors"
+    grep -n "Unsupported Minecraft runtime operation" "$dir/server.log" | head -10 || true
+    return 1
+  fi
+  record PASS "$name-no-runtime-errors"
+  if grep -q "discord.com/invite/GYsTt96ypf" "$dir/server.log" 2>/dev/null; then
+    record PASS "$name-startup-banner"
+  else
+    record FAIL "$name-startup-banner"
+  fi
+  console_cmd "georestrict stats"
+  if wait_log "$dir" "GeoRestrict Stats" 20; then
+    record PASS "$name-console-stats"
+  else
+    record FAIL "$name-console-stats"
+  fi
+}
+
+write_mod_config() {
+  local dir="$1"
+  mkdir -p "$dir/config/georestrict"
+  cat > "$dir/config/georestrict/config.yml" <<'EOF'
+configVersion: 7
+gatewayUrl: "http://127.0.0.1:1/"
+blockOnLookupFailure: true
+blockLocalConnections: true
+countries: [CN]
+updateCheck: false
+EOF
+}
+
 paper_scenario() {
   local name="$1"
   local version="$2"
@@ -243,6 +290,7 @@ paper_scenario() {
   local bot_user="$7"
   local expect_text="${8:-}"
   local command="${9:-}"
+  local protocol="${10:-}"
   local dir="$WORK/$name"
   mkdir -p "$dir/plugins/GeoRestrict"
   local jar="$WORK/paper-${version}.jar"
@@ -286,8 +334,16 @@ paper_scenario() {
   fi
   if run_bot "$name" "${bot_args[@]}"; then
     record PASS "$name-bot"
-  elif grep -q "No data available for version" "$WORK/bot-$name.log" 2>/dev/null; then
-    record SKIP "$name-bot-clientlib"
+  elif grep -Eq "No data available for version|Unsupported protocol version" "$WORK/bot-$name.log" 2>/dev/null; then
+    if [ "$expect" = "kick" ] && [ -n "$protocol" ]; then
+      if run_probe "$name" --host 127.0.0.1 --port "$port" --protocol "$protocol" --username "$bot_user" --expect-text "$expect_text"; then
+        record PASS "$name-probe-kick"
+      else
+        record FAIL "$name-probe-kick"
+      fi
+    else
+      record SKIP "$name-bot-clientlib"
+    fi
   else
     record FAIL "$name-bot"
   fi
@@ -296,9 +352,9 @@ paper_scenario() {
 
 paper_scenario paper26-spawn 26.4 "$JAVA25" 25565 "" spawn BotPaper "GeoRestrict Stats" "/georestrict stats"
 paper_scenario paper26-check 26.4 "$JAVA25" 25566 "" spawn BotCheck "Geo lookup failed" "/georestrict check 8.8.8.8"
-paper_scenario paper26-localblock 26.4 "$JAVA25" 25567 "blockLocalConnections: true" kick BotLocal "Local network connections are not allowed"
+paper_scenario paper26-localblock 26.4 "$JAVA25" 25567 "blockLocalConnections: true" kick BotLocal "Local network connections are not allowed" "" 778
 paper_scenario paper2641-spawn 26.4.1 "$JAVA25" 25575 "" spawn BotPaper41 "GeoRestrict Stats" "/georestrict stats"
-paper_scenario paper2641-localblock 26.4.1 "$JAVA25" 25576 "blockLocalConnections: true" kick BotLocal41 "Local network connections are not allowed"
+paper_scenario paper2641-localblock 26.4.1 "$JAVA25" 25576 "blockLocalConnections: true" kick BotLocal41 "Local network connections are not allowed" "" 779
 paper_scenario paper121-spawn 1.21.11 "$JAVA21" 25568 "" spawn Bot121 "" ""
 paper_scenario paper121-check 1.21.11 "$JAVA21" 25573 "" spawn Bot121Check "Geo lookup failed" "/georestrict check 8.8.8.8"
 paper_scenario paper121-localblock 1.21.11 "$JAVA21" 25574 "blockLocalConnections: true" kick Bot121Local "Local network connections are not allowed"
@@ -347,18 +403,18 @@ PYEOF
 )
 if [ -n "$FABRIC_URL" ] && fetch "$FABRIC_URL" "$WORK/fabric-server.jar"; then
   cp "$REPO/mods/fabric/target/georestrict-fabric-2.2.0.jar" "$FABRIC_DIR/mods/"
+  write_mod_config "$FABRIC_DIR"
+  echo "[]" > "$FABRIC_DIR/ops.json"
   write_props "$FABRIC_DIR" 25570
   start_server "$FABRIC_DIR" "$JAVA25" -Xmx1G -jar "$WORK/fabric-server.jar" nogui
   if wait_log "$FABRIC_DIR" "Done (" 300; then
     record PASS fabric-boot
-    console_cmd "op BotFabric"
-    sleep 2
-    if run_bot fabric --host 127.0.0.1 --port 25570 --username BotFabric --expect spawn --timeout 90000 --command "/georestrict stats" --expect-text "GeoRestrict Stats"; then
-      record PASS fabric-bot
-    elif grep -q "No data available for version" "$WORK/bot-fabric.log" 2>/dev/null; then
-      record SKIP fabric-bot-clientlib
+    sleep 4
+    check_mod_logs fabric "$FABRIC_DIR"
+    if run_probe fabric --host 127.0.0.1 --port 25570 --protocol 778 --username BotFabric --expect-text "Local network connections are not allowed"; then
+      record PASS fabric-probe-kick
     else
-      record FAIL fabric-bot
+      record FAIL fabric-probe-kick
     fi
   else
     record FAIL fabric-boot
@@ -373,6 +429,7 @@ forge_like() {
   local kind="$1"
   local port="$2"
   local bot_user="$3"
+  local protocol="$4"
   local dir="$WORK/$kind"
   mkdir -p "$dir/mods"
   local latest=""
@@ -397,6 +454,8 @@ forge_like() {
     return
   fi
   write_props "$dir" "$port"
+  write_mod_config "$dir"
+  echo "[]" > "$dir/ops.json"
   if ! timeout 900 "$JAVA25" -jar "$installer" --installServer "$dir" > "$WORK/${kind}-install.log" 2>&1; then
     record FAIL "$kind-install"
     tail -20 "$WORK/${kind}-install.log" || true
@@ -412,14 +471,12 @@ forge_like() {
   start_server "$dir" "$JAVA25" -Xmx1G "@$args_file" nogui
   if wait_log "$dir" "Done (" 300; then
     record PASS "$kind-boot"
-    console_cmd "op $bot_user"
-    sleep 2
-    if run_bot "$kind" --host 127.0.0.1 --port "$port" --username "$bot_user" --expect spawn --timeout 90000; then
-      record PASS "$kind-bot"
-    elif grep -q "No data available for version" "$WORK/bot-$kind.log" 2>/dev/null; then
-      record SKIP "$kind-bot-clientlib"
+    sleep 4
+    check_mod_logs "$kind" "$dir"
+    if run_probe "$kind" --host 127.0.0.1 --port "$port" --protocol "$protocol" --username "$bot_user" --expect-text "Local network connections are not allowed"; then
+      record PASS "$kind-probe-kick"
     else
-      record FAIL "$kind-bot"
+      record FAIL "$kind-probe-kick"
     fi
   else
     record FAIL "$kind-boot"
@@ -429,9 +486,9 @@ forge_like() {
 }
 
 log "Scenario forge-26.4"
-forge_like forge 25571 BotForge
+forge_like forge 25571 BotForge 778
 log "Scenario neoforge-26.4"
-forge_like neoforge 25572 BotNeo
+forge_like neoforge 25572 BotNeo 779
 
 log "Scenario velocity-startup"
 VEL_DIR="$WORK/velocity"
@@ -500,7 +557,51 @@ if fetch "$PUMPKIN_URL" "$WORK/pumpkin-server" && [ -f "$WASM_SRC" ]; then
   mkdir -p "$PUMPKIN_DIR/plugins"
   cp "$WASM_SRC" "$PUMPKIN_DIR/plugins/georestrict_pumpkin.wasm"
   (cd "$PUMPKIN_DIR" && timeout 30 "$WORK/pumpkin-server" > first-boot.log 2>&1) || true
-  grep -rl "online_mode" "$PUMPKIN_DIR" --include="*.toml" 2>/dev/null | head -5 | xargs -r sed -i 's/online_mode = true/online_mode = false/g'
+  python3 - "$PUMPKIN_DIR" <<'PYEOF'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+toml_path = root / "pumpkin.toml"
+if not toml_path.exists():
+    matches = list(root.rglob("pumpkin.toml"))
+    toml_path = matches[0] if matches else toml_path
+text = toml_path.read_text(encoding="utf-8") if toml_path.exists() else ""
+text = re.sub(r"online_mode\s*=\s*true", "online_mode = false", text)
+override = '\n[plugins.overrides."georestrict"]\nallowed_permissions = ["fs.read.data", "fs.write.data", "http.outbound"]\n'
+if '[plugins.overrides."georestrict"]' not in text:
+    text = text.rstrip() + "\n" + override
+toml_path.write_text(text, encoding="utf-8")
+PYEOF
+  mkdir -p "$PUMPKIN_DIR/plugins/georestrict"
+  cat > "$PUMPKIN_DIR/plugins/georestrict/config.yml" <<'EOF'
+configVersion: 7
+gatewayUrl: "http://127.0.0.1:1/"
+blockOnLookupFailure: true
+blockLocalConnections: true
+countries: [CN]
+updateCheck: false
+discord:
+  webhook: "http://127.0.0.1:18089/webhook"
+  logAllowed: false
+  logDenied: true
+EOF
+  rm -f "$WORK/pumpkin-webhook.json"
+  python3 - "$WORK/pumpkin-webhook.json" > "$WORK/pumpkin-webhook.log" 2>&1 <<'PYEOF' &
+import http.server, sys
+out = sys.argv[1]
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(length)
+        with open(out, "wb") as handle:
+            handle.write(body)
+        self.send_response(204)
+        self.end_headers()
+    def log_message(self, fmt, *args):
+        pass
+server = http.server.HTTPServer(("127.0.0.1", 18089), Handler)
+server.handle_request()
+PYEOF
+  WEBHOOK_PID=$!
   (cd "$PUMPKIN_DIR" && exec "$WORK/pumpkin-server" > server.log 2>&1 < /dev/null) &
   SERVER_PID=$!
   BOOT_OK=""
@@ -513,17 +614,24 @@ if fetch "$PUMPKIN_URL" "$WORK/pumpkin-server" && [ -f "$WASM_SRC" ]; then
   done
   if [ -n "$BOOT_OK" ]; then
     record PASS pumpkin-boot
-    if run_bot pumpkin --host 127.0.0.1 --port 25565 --username BotPumpkin --expect spawn --timeout 90000; then
-      record PASS pumpkin-bot
-    elif grep -q "No data available for version" "$WORK/bot-pumpkin.log" 2>/dev/null; then
-      record SKIP pumpkin-bot-clientlib
+    if run_probe pumpkin --host 127.0.0.1 --port 25565 --protocol 778 --username BotPumpkin --expect-text "Local network connections are not allowed"; then
+      record PASS pumpkin-probe-kick
     else
-      record FAIL pumpkin-bot
+      record FAIL pumpkin-probe-kick
+    fi
+    sleep 3
+    if [ -s "$WORK/pumpkin-webhook.json" ] && grep -q '"embeds"' "$WORK/pumpkin-webhook.json"; then
+      record PASS pumpkin-webhook
+    else
+      record FAIL pumpkin-webhook
+      cat "$PUMPKIN_DIR/server.log" | tail -25 || true
     fi
   else
     record FAIL pumpkin-boot
     tail -20 "$PUMPKIN_DIR/server.log" || true
   fi
+  kill "$WEBHOOK_PID" 2>/dev/null || true
+  wait "$WEBHOOK_PID" 2>/dev/null || true
   kill "$SERVER_PID" 2>/dev/null || true
   wait "$SERVER_PID" 2>/dev/null || true
   SERVER_PID=""

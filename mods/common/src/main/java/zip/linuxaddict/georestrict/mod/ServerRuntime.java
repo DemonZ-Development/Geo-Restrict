@@ -135,15 +135,20 @@ public final class ServerRuntime {
             }
             ((Executor) server).execute(() -> {
                 if (closed.get()) return;
-                Object dispatcher = GameAccess.commandDispatcher(server);
-                if (dispatcher != registeredDispatcher) {
-                    NativeCommands.register(server, this, dispatcher);
-                    registeredDispatcher = dispatcher;
-                    logger.info("GeoRestrict native commands registered.");
-                    if (startupBannerShown.compareAndSet(false, true)) {
-                        StartupMessages.build(config(), directory.toFile(), java.time.LocalDate.now())
-                            .forEach(logger::info);
+                if (GameAccess.hasCommandDispatcher(server)) {
+                    Object dispatcher = GameAccess.commandDispatcher(server);
+                    if (dispatcher != registeredDispatcher) {
+                        NativeCommands.register(server, this, dispatcher);
+                        registeredDispatcher = dispatcher;
+                        logger.info("GeoRestrict native commands registered.");
                     }
+                } else if (registeredDispatcher == null && NativeCommands.isLazyRegistered()) {
+                    registeredDispatcher = Boolean.TRUE;
+                    logger.info("GeoRestrict native commands registered.");
+                }
+                if (startupBannerShown.compareAndSet(false, true)) {
+                    StartupMessages.build(config(), directory.toFile(), java.time.LocalDate.now())
+                        .forEach(logger::info);
                 }
             });
         } catch (RuntimeException error) {
