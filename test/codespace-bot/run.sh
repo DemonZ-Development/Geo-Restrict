@@ -140,6 +140,8 @@ write_props() {
   local port="$2"
   cat > "$dir/server.properties" <<EOF
 online-mode=false
+white-list=false
+enforce-whitelist=false
 server-port=$port
 level-name=world
 gamemode=survival

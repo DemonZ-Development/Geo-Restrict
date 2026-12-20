@@ -1,5 +1,7 @@
 package zip.linuxaddict.georestrict.mod;
 
+import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -156,17 +158,30 @@ public final class GameAccess {
     }
 
     @SuppressWarnings("unchecked")
-    public static boolean isAdmin(Object server, Object source) {
-        for (Method method : source.getClass().getMethods()) {
-            if (List.of("hasPermission", "m_6761_", "method_9259").contains(method.getName())
-                && method.getReturnType() == boolean.class && method.getParameterCount() == 1
-                && method.getParameterTypes()[0] == int.class) {
-                return (boolean) invoke(method, source, 2);
-            }
+    public static Predicate<Object> adminRequirement() {
+        try {
+            Class<?> commandsClass = Class.forName("net.minecraft.commands.Commands");
+            return resolveAdminRequirement(commandsClass);
+        } catch (ClassNotFoundException error) {
+            throw failure("native command permissions", error);
         }
-        Object commands = getter(server, "net.minecraft.commands.Commands", "net.minecraft.class_2170");
+    }
+
+    @SuppressWarnings("unchecked")
+    public static ArgumentType<String> greedyStringArgument() {
+        try {
+            Class<?> stringArgument = Class.forName("net.minecraft.commands.arguments.StringArgument");
+            Method method = stringArgument.getMethod("greedyString");
+            return (ArgumentType<String>) invoke(method, null);
+        } catch (ClassNotFoundException | NoSuchMethodException ignored) {
+            return StringArgumentType.greedyString();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Predicate<Object> resolveAdminRequirement(Class<?> commandsClass) {
         List<Class<?>> levelOwners = new ArrayList<>();
-        levelOwners.add(commands.getClass());
+        levelOwners.add(commandsClass);
         try {
             levelOwners.add(Class.forName("net.minecraft.commands.CommandPermissionLevels"));
         } catch (ClassNotFoundException ignored) {
@@ -176,11 +191,11 @@ public final class GameAccess {
                 try {
                     Field field = owner.getField(fieldName);
                     Object requirement = field.get(null);
-                    for (Method method : commands.getClass().getMethods()) {
+                    for (Method method : commandsClass.getMethods()) {
                         if (Modifier.isStatic(method.getModifiers()) && method.getParameterCount() == 1
                             && method.getParameterTypes()[0] == field.getType()
                             && Predicate.class.isAssignableFrom(method.getReturnType())) {
-                            return ((Predicate<Object>) invoke(method, null, requirement)).test(source);
+                            return (Predicate<Object>) invoke(method, null, requirement);
                         }
                     }
                 } catch (NoSuchFieldException ignored) {
@@ -190,6 +205,18 @@ public final class GameAccess {
             }
         }
         throw failure("native command permissions", null);
+    }
+
+    public static boolean isAdmin(Object server, Object source) {
+        for (Method method : source.getClass().getMethods()) {
+            if (List.of("hasPermission", "m_6761_", "method_9259").contains(method.getName())
+                && method.getReturnType() == boolean.class && method.getParameterCount() == 1
+                && method.getParameterTypes()[0] == int.class) {
+                return (boolean) invoke(method, source, 2);
+            }
+        }
+        Object commands = getter(server, "net.minecraft.commands.Commands", "net.minecraft.class_2170");
+        return resolveAdminRequirement(commands.getClass()).test(source);
     }
 
     public static String onlinePlayerIp(Object server, String name) {

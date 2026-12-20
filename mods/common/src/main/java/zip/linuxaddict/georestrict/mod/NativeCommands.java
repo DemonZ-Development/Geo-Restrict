@@ -31,14 +31,16 @@ public final class NativeCommands {
     @SuppressWarnings("unchecked")
     public static void registerLazy(Object dispatcher) {
         CommandDispatcher<Object> nativeDispatcher = (CommandDispatcher<Object>) dispatcher;
+        var requirement = GameAccess.adminRequirement();
+        var arguments = GameAccess.greedyStringArgument();
         var root = nativeDispatcher.register(LiteralArgumentBuilder.<Object>literal("georestrict")
-            .requires(NativeCommands::canAdminister)
+            .requires(requirement)
             .executes(context -> executeLazy(context.getSource(), new String[0]))
-            .then(RequiredArgumentBuilder.<Object, String>argument("arguments", StringArgumentType.greedyString())
+            .then(RequiredArgumentBuilder.<Object, String>argument("arguments", arguments)
                 .executes(context -> executeLazy(context.getSource(),
                     StringArgumentType.getString(context, "arguments").trim().split("\\s+")))));
         nativeDispatcher.register(LiteralArgumentBuilder.<Object>literal("gr")
-            .requires(NativeCommands::canAdminister)
+            .requires(requirement)
             .executes(context -> executeLazy(context.getSource(), new String[0]))
             .redirect(root));
         LAZY_REGISTERED.set(true);
@@ -48,18 +50,11 @@ public final class NativeCommands {
         return LAZY_REGISTERED.get();
     }
 
-    private static boolean canAdminister(Object source) {
-        Object server = GameAccess.commandServer(source);
-        if (server == null) return false;
-        ServerRuntime runtime = ServerRuntime.get(server);
-        return runtime != null && runtime.canAdminister(source);
-    }
-
     private static int executeLazy(Object source, String[] arguments) {
         Object server = GameAccess.commandServer(source);
-        if (server == null) return 0;
+        if (server == null || !GameAccess.isDedicatedServer(server)) return 0;
         ServerRuntime runtime = ServerRuntime.get(server);
-        if (runtime == null) return 0;
+        if (runtime == null || !runtime.canAdminister(source)) return 0;
         return execute(server, runtime, source, arguments);
     }
 
