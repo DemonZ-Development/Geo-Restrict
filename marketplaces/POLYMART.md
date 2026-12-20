@@ -1,4 +1,4 @@
-[![GeoRestrict](https://georestrict-docs.pages.dev/assets/georestrict-banner.webp?rev=20261220a)](https://demonz.org)
+[![GeoRestrict](https://georestrict-docs.pages.dev/assets/georestrict-banner.webp?rev=20261220b)](https://demonz.org)
 # GeoRestrict
 
 GeoRestrict is a geographic access control plugin for Minecraft servers and proxies. It checks player joins by country, ASN, VPN or proxy flags, and local addresses from a plain `config.yml`, with no required dependencies and no external dashboard.

@@ -1,4 +1,4 @@
-[CENTER][URL='https://demonz.org'][IMG]https://georestrict-docs.pages.dev/assets/georestrict-banner.webp?rev=20261220a[/IMG][/URL][/CENTER]
+[CENTER][URL='https://demonz.org'][IMG]https://georestrict-docs.pages.dev/assets/georestrict-banner.webp?rev=20261220b[/IMG][/URL][/CENTER]
 
 [SIZE=6][B]GeoRestrict[/B][/SIZE]
 

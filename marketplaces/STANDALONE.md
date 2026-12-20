@@ -1,4 +1,4 @@
-[![GeoRestrict](https://georestrict-docs.pages.dev/assets/georestrict-banner.webp?rev=20261220a)](https://demonz.org)
+[![GeoRestrict](https://georestrict-docs.pages.dev/assets/georestrict-banner.webp?rev=20261220b)](https://demonz.org)
 # GeoRestrict Standalone
 
 GeoRestrict Standalone packages the GeoRestrict rule engine, local JSON cache, and gateway client into a headless Java 17+ jar. Run it outside any game server as a loopback HTTP admission bridge or a TCP login proxy gate.

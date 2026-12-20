@@ -1,4 +1,4 @@
-[![GeoRestrict](https://georestrict-docs.pages.dev/assets/georestrict-banner.webp?rev=20261220a)](https://demonz.org)
+[![GeoRestrict](https://georestrict-docs.pages.dev/assets/georestrict-banner.webp?rev=20261220b)](https://demonz.org)
 # GeoRestrict for Pumpkin
 
 GeoRestrict for Pumpkin is a native Rust WebAssembly (`wasm32-wasip3`) access control plugin for [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin). It filters Java and Bedrock joins by country, ASN, VPN or proxy flags, and local addresses inside Pumpkin's runtime with no Java bridge required.

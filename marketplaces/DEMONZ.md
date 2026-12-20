@@ -1,4 +1,4 @@
-[![GeoRestrict](https://georestrict-docs.pages.dev/assets/georestrict-banner.webp?rev=20261220a)](https://demonz.org)
+[![GeoRestrict](https://georestrict-docs.pages.dev/assets/georestrict-banner.webp?rev=20261220b)](https://demonz.org)
 # GeoRestrict
 
 GeoRestrict lets you allow or block connections by country, ASN, VPN or proxy flags, and local network addresses using a single YAML config. It runs with no remote dashboard and enforces the same rules across Minecraft servers, proxies, Pumpkin, and standalone Java processes.
