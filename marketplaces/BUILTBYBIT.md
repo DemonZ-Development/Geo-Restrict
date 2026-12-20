@@ -1,49 +1,40 @@
-![GeoRestrict geographic access rules for Minecraft](https://georestrict-docs.pages.dev/assets/georestrict-banner.png?rev=20260714g)
+[![GeoRestrict](https://georestrict-docs.pages.dev/assets/georestrict-banner.webp?rev=20261220a)](https://demonz.org)
+# GeoRestrict
 
-# GeoRestrict v2.2.0: geographic rules that stay in your config
+GeoRestrict is a geographic access control plugin and server-side mod for Minecraft networks. It evaluates country, ASN, VPN or proxy flags, and local network rules from a plain `config.yml`, with no required dependencies and no subscription panel.
 
-GeoRestrict is for server teams that want country, ASN, VPN and proxy rules without renting another dashboard. The policy lives in readable YAML, and the same jar runs across backend and proxy platforms.
+It is:
 
-## Sponsored by Nexeu Hosting
+* **configurable** - run country and ASN rules in `BLOCKLIST`, `ALLOWLIST`, or `DISABLED` mode with custom kick messages and an editable VPN keyword list.
+* **local-first** - stores recent lookups in a bounded JSON cache (30-day TTL, 100,000-entry default cap) using debounced atomic writes and expiry pruning.
+* **explicit on outages** - blocks uncached joins when the lookup gateway fails (`blockOnLookupFailure: true`); switch to `false` to allow traffic during an outage.
+* **cross-platform** - ships one universal Java 17 bytecode jar for Paper, Purpur, Spigot, Bukkit, Folia, Velocity, BungeeCord, and Waterfall, plus dedicated builds for Fabric, Forge, NeoForge, Sponge, Geyser, Pumpkin WASI, and standalone mode.
+* **developer-friendly** - exposes `GeoRestrictAPI.lookup(ip)` so plugins and mods can read country, ASN, and hosting data without kicking players.
+* **free and open source** - licensed under GPL-3.0-or-later with source code on GitHub.
 
-[![nexeu-sponsor](https://whodoesntloveavatars.s3.fra.databucket.eu/assets/promo.png)](https://nexeu.zip/)
+### Also Included
 
-High-performance, affordable hosting for your Minecraft server. Premium hardware, instant setup, 24/7 support.
+* **Local and host guards** - `blockLocalConnections` and `blockOwnHostConnections` ship `false`; enable them only where real player socket addresses are visible.
+* **Bedrock and bypass support** - optional Geyser and Floodgate hooks (`floodgate.enabled: true`, `bypassGeorestrict: false`, `bypassVpnCheck: false`), plus `georestrict.bypass` (default `false`) on Bukkit-compatible backends.
+* **Discord webhook alerts** - off by default (`discord.webhook: ""`). Denied joins post on an async thread with `maskIp: true` and `logAllowed: false`.
+* **Default settings** - country `BLOCKLIST` (`CN`, `RU`, `KP`, `IR`), `asnMode: DISABLED`, `vpnCheckEnabled: true`, `updateCheck: true` (`updateSource: auto`), and seasonal console/admin-join notices (`events.enabled: true`).
+* **Privacy & metrics** - cache misses send the connecting IP to your configured `gatewayUrl`; aggregate bStats metrics cover [Bukkit](https://bstats.org/plugin/bukkit/georestrict/32871), [BungeeCord](https://bstats.org/plugin/bungeecord/georestrict/32872), and [Velocity](https://bstats.org/plugin/velocity/georestrict/32873).
 
-## Operational highlights
+For full command tables, permissions, and config keys, see the [Commands Guide](https://georestrict-docs.pages.dev/commands) and [Configuration Guide](https://georestrict-docs.pages.dev/configuration).
 
-- Install once at the proxy edge or on a standalone backend
-- Country and ASN allowlist and blocklist modes
-- Provider proxy signals plus an ISP keyword list controlled by the operator
-- Geyser / Floodgate Bedrock integration with custom Bedrock bypass modes
-- Geo-Routing API (`GeoRestrictAPI`) for country routing without kicking players
-- Bounded, expiring local cache with debounced atomic persistence
-- Reliable lookup routing with cached results and clear outage behavior
-- Configurable connection and read timeouts with a clear choice during lookup failures
-- Discord delivery with dedicated async thread and `%xuid%` support
-- IP masking enabled by default in notifications
-- Manual lookup, cache statistics, purge and reload commands
+### Quick Start
+1. Drop `georestrict-2.2.0.jar` into `plugins/` (or the matching `georestrict-<loader>-2.2.0.jar` into `mods/`).
+2. Restart once to generate `config.yml` and the local cache file.
+3. Set `countryMode`, `countries`, and optional ASN or VPN rules.
+4. Run `/georestrict reload`, then confirm results with `/georestrict check <ip>`.
 
-## The normal setup
+### Useful Links
+For the latest jars and quick updates, head to [demonz.org](https://demonz.org).
 
-Install the jar, let it create the config, choose your rules and test a known address. The generated lookup settings work for most servers. Advanced infrastructure details are kept in the GitHub README for teams that actually need them.
+Full setup guides, commands, permissions, and API docs live on the [wiki](https://georestrict-docs.pages.dev/). Read the [Privacy Policy](https://georestrict-docs.pages.dev/privacy) and [Terms](https://georestrict-docs.pages.dev/terms) before using the default public lookup gateway.
 
-## Live Statistics
+Support is available on [Discord](https://discord.com/invite/GYsTt96ypf). If something is unclear or you need help with setup, that is the fastest place to ask.
 
-[![bStats Bukkit](https://bstats.org/signatures/bukkit/Geo-Restrict.svg)](https://bstats.org/plugin/bukkit/georestrict/32871)
-[![bStats BungeeCord](https://bstats.org/signatures/bungeecord/GeoRestrict-Bungee.svg)](https://bstats.org/plugin/bungeecord/georestrict/32872)
-[![bStats Velocity](https://bstats.org/signatures/velocity/GeoRestrict-Velocity.svg)](https://bstats.org/plugin/velocity/georestrict/32873)
+If you run into a bug, please [open an issue on GitHub](https://github.com/DemonZ-Development/Geo-Restrict/issues).
 
-## Compatibility
-
-GeoRestrict targets Java 17 bytecode and supports Bukkit, Spigot, Paper, Purpur, Folia, BungeeCord, Waterfall and Velocity. Use a newer Java runtime whenever the platform requires one.
-
-## Honest boundaries
-
-IP geolocation is approximate, and an uncached address must be sent to the configured lookup service. GeoRestrict explains that path, keeps recent answers locally and does not operate a player dashboard.
-
-## Read before installing
-
-The [setup guide](https://georestrict-docs.pages.dev/installation) explains the safe default path. Most operators should leave the generated network settings unchanged. Please also read the [Privacy Policy](https://georestrict-docs.pages.dev/privacy) and [Terms and Conditions](https://georestrict-docs.pages.dev/terms), which cover player IP processing and use of the public services.
-
-[Discord support and feedback](https://discord.com/invite/GYsTt96ypf) · [Repository](https://github.com/DemonZ-Development/Geo-Restrict) · [Modrinth](https://modrinth.com/plugin/georestrict) · [Issue tracker](https://github.com/DemonZ-Development/Geo-Restrict/issues) · GPL-3.0
+Sponsored by [Nexeu Hosting](https://nexeu.zip/).
