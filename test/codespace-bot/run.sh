@@ -558,7 +558,7 @@ if fetch "$PUMPKIN_URL" "$WORK/pumpkin-server" && [ -f "$WASM_SRC" ]; then
   chmod +x "$WORK/pumpkin-server"
   mkdir -p "$PUMPKIN_DIR/plugins"
   cp "$WASM_SRC" "$PUMPKIN_DIR/plugins/georestrict_pumpkin.wasm"
-  (cd "$PUMPKIN_DIR" && timeout 30 "$WORK/pumpkin-server" > first-boot.log 2>&1) || true
+  (cd "$PUMPKIN_DIR" && timeout 30 "$WORK/pumpkin-server" > first-boot.log 2>&1 < /dev/null) || true
   python3 - "$PUMPKIN_DIR" <<'PYEOF'
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
@@ -568,13 +568,18 @@ if not toml_path.exists():
     toml_path = matches[0] if matches else toml_path
 text = toml_path.read_text(encoding="utf-8") if toml_path.exists() else ""
 text = re.sub(r"online_mode\s*=\s*true", "online_mode = false", text)
+text = re.sub(r"encryption\s*=\s*true", "encryption = false", text)
+text = re.sub(r"ask_permission_confirmation\s*=\s*true", "ask_permission_confirmation = false", text)
 override = '\n[plugins.overrides."georestrict"]\nallowed_permissions = ["fs.read.data", "fs.write.data", "http.outbound"]\n'
 if '[plugins.overrides."georestrict"]' not in text:
-    text = text.rstrip() + "\n" + override
+    if "[plugins.overrides]\n" in text:
+        text = text.replace("[plugins.overrides]\n", override.lstrip("\n"), 1)
+    else:
+        text = text.rstrip() + "\n" + override
 toml_path.write_text(text, encoding="utf-8")
 PYEOF
-  mkdir -p "$PUMPKIN_DIR/plugins/georestrict"
-  cat > "$PUMPKIN_DIR/plugins/georestrict/config.yml" <<'EOF'
+  mkdir -p "$PUMPKIN_DIR/plugins/data/georestrict"
+  cat > "$PUMPKIN_DIR/plugins/data/georestrict/config.yml" <<'EOF'
 configVersion: 7
 gatewayUrl: "http://127.0.0.1:1/"
 blockOnLookupFailure: true
@@ -592,8 +597,22 @@ import http.server, sys
 out = sys.argv[1]
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
-        length = int(self.headers.get("Content-Length", "0"))
-        body = self.rfile.read(length)
+        te = self.headers.get("Transfer-Encoding", "")
+        if "chunked" in te.lower():
+            chunks = []
+            while True:
+                line = self.rfile.readline().strip()
+                if not line:
+                    break
+                size = int(line, 16)
+                if size == 0:
+                    break
+                chunks.append(self.rfile.read(size))
+                self.rfile.readline()
+            body = b"".join(chunks)
+        else:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = self.rfile.read(length)
         with open(out, "wb") as handle:
             handle.write(body)
         self.send_response(204)
